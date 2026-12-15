@@ -1,0 +1,7 @@
+/* Export ONNX tab. */
+
+/* Export tab */
+.ex-file { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; margin-top: 8px; }
+.ex-file .mono { overflow-wrap: anywhere; }
+.ex-log { height: 260px; margin-top: 6px; }
+#ex-info .notice { overflow-wrap: anywhere; }

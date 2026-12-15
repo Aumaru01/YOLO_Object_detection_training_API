@@ -1,0 +1,9 @@
+/* Dataset root picker. */
+
+.root-picker { display: flex; align-items: center; gap: 8px; }
+.root-picker select { max-width: 360px; min-width: 200px; padding: 5px 8px; font-size: 13px; }
+.root-list { display: flex; flex-direction: column; gap: 6px; margin: 10px 0 14px; }
+.root-row { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; }
+.root-row.current { border-color: var(--accent); background: var(--accent-soft); }
+.root-row .p { flex: 1; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+@media (max-width: 760px) { .root-picker { order: 2; flex-basis: 100%; padding-bottom: 8px; } .root-picker select { flex: 1; max-width: none; } }

@@ -1,0 +1,33 @@
+/* Test tab. */
+
+/* ---------- test tab ---------- */
+.test-layout { display: grid; grid-template-columns: minmax(280px, 380px) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 900px) { .test-layout { grid-template-columns: minmax(0, 1fr); } }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+.dropzone {
+  border: 2px dashed var(--border); border-radius: var(--radius); padding: 28px 16px; text-align: center;
+  background: var(--surface-2); cursor: pointer; transition: border-color .15s, background .15s;
+}
+.dropzone .dz-main { font-weight: 600; margin-bottom: 4px; }
+.dropzone[aria-disabled="true"] { cursor: not-allowed; opacity: .65; }
+.dropzone.over { border-color: var(--accent); background: var(--accent-soft); }
+.ts-results { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
+.ts-item { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(220px, 1fr); gap: 14px; border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; background: var(--surface); }
+@media (max-width: 1000px) { .ts-item { grid-template-columns: minmax(0, 1fr); } }
+.ts-img { background: #0e0e0f; border-radius: 6px; display: flex; align-items: center; justify-content: center; min-height: 160px; overflow: hidden; }
+.ts-img .imgbox img { max-height: 520px; }
+.ts-meta { font-size: 13px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ts-meta .fn { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+.conf-bar { display: inline-block; width: 50px; height: 6px; background: var(--surface-2); border-radius: 3px; overflow: hidden; vertical-align: middle; margin-right: 6px; }
+.conf-bar > span { display: block; height: 100%; background: var(--series-1); }
+.ts-model-meta, #ts-model .mono { overflow-wrap: anywhere; }
+
+/* Test tab: label mapping (index - name) */
+.ts-classmap-head { margin-top: 10px; }
+.ts-classmap { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 2px 16px;
+  margin-top: 6px; padding: 8px 10px; border: 1px solid var(--border, #ddd); border-radius: 6px;
+  max-height: 260px; overflow-y: auto; font-size: 13px; }
+.ts-cm-row { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 1px 0; }
+.ts-cm-idx { font-variant-numeric: tabular-nums; min-width: 2.2em; text-align: right; font-family: ui-monospace, monospace; }
+.ts-cm-sep { color: var(--muted, #888); }
+.ts-cm-name { overflow-wrap: anywhere; }

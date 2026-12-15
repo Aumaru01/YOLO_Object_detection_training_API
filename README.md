@@ -37,20 +37,87 @@ The API layer is separate from training execution. When a training request comes
 
 ## Project Structure
 
+Code is grouped by responsibility: `app/api/` is the HTTP layer only (one router per
+feature); the logic it calls lives in the other packages, which know nothing about HTTP.
+
 ```
-├── api_main.py             # Entry point — FastAPI app, training/job routes, serves the UI   (python -m api_main)
-├── api_schemas.py          # Pydantic request/response models
-├── api_ui_routes.py        # JSON endpoints for the web UI (datasets, preview, Label Studio, settings, system)
-├── api_model_test.py       # Test tab: load a model and run it on uploaded images
-├── api_model_export.py     # Export ONNX tab: convert .pt -> .onnx (+ OpenVINO), verify with onnxruntime
-├── train_queue.py          # In-process job queue — runs each job in a worker subprocess, per-job logs
-├── train_backend.py        # YOLO training/evaluation, Roboflow download, preprocess (split), progress reporting
-├── data_manager.py         # Dataset discovery, class mapping, rename, import, re-index, preview
-├── data_label_studio.py    # YOLO -> Label Studio tasks / labeling config, export zip, direct push
-├── static/                 # Web UI (plain HTML/CSS/JS, no build step) served at /ui
-├── run.sh                  # Start the API
-└── requirements.txt        # Python dependencies
+├── app/                        # Python package — start with: python -m app
+│   ├── __main__.py             # Entry point (uvicorn on port 1234)
+│   ├── main.py                 # FastAPI app: logging, middleware, routers, web UI
+│   ├── config.py               # Paths (dataset/, models/, logs/, .cache/, web/) and shared constants
+│   ├── logging_setup.py        # Rotating logs/api.log + console, shared by API and workers
+│   │
+│   ├── api/                    # HTTP routes — one module per feature
+│   │   ├── training.py         #   POST /train_roboflow_data, /train_local_data
+│   │   ├── preprocess.py       #   POST /preprocess_data
+│   │   ├── jobs.py             #   GET/DELETE /jobs/{id}, GET /queue
+│   │   ├── job_monitor.py      #   /jobs/{id}/monitor, /plot, /logs
+│   │   ├── health.py           #   GET /health
+│   │   ├── dataset_root.py     #   /settings — the dataset root the UI works in
+│   │   ├── datasets.py         #   dataset list / info / details / rename / classes
+│   │   ├── dataset_import.py   #   zip upload / server-folder import
+│   │   ├── dataset_pipeline.py #   re-index, split (preprocess), repoint state
+│   │   ├── dataset_images.py   #   image preview list + image/thumbnail files
+│   │   ├── label_studio.py     #   Label Studio export / push / config
+│   │   ├── model_test.py       #   /test/* — Test tab
+│   │   ├── model_export.py     #   /export/* — Export ONNX tab
+│   │   ├── system.py           #   /models/available, /system/status
+│   │   ├── web_ui.py           #   serves web/ at /ui
+│   │   ├── middleware.py       #   request logging
+│   │   ├── errors.py           #   domain errors -> HTTP errors
+│   │   └── job_lookup.py       #   the job queue instance + job lookup helpers
+│   │
+│   ├── schemas/                # Pydantic request/response models (training, jobs, datasets, …)
+│   │
+│   ├── datasets/               # Dataset files on disk
+│   │   ├── dataset_model.py    #   Dataset / Folder description
+│   │   ├── dataset_loader.py   #   recognise + load a dataset (split or flat layout)
+│   │   ├── dataset_discovery.py#   find all datasets under the root, summaries
+│   │   ├── dataset_root.py     #   current root + known roots (ui_settings.json)
+│   │   ├── yolo_format.py      #   data.yaml / classes.txt / notes.json, label files
+│   │   ├── label_index.py      #   cached per-folder label index, class stats, image pages
+│   │   ├── image_files.py      #   image listing, safe lookup, thumbnails
+│   │   ├── class_rename.py     #   rename classes
+│   │   ├── dataset_rename.py   #   rename a dataset folder, repair data.yaml path
+│   │   ├── dataset_import.py   #   import from zip / folder
+│   │   ├── reindex_merge.py    #   re-index: merge labeled exports, one class list
+│   │   ├── preprocess_state.py #   .preprocess_state.json (+ stale-path checks)
+│   │   ├── build_info.py       #   dataset_info.json + folder details summary
+│   │   ├── paths.py            #   path helpers, name validation
+│   │   ├── yaml_files.py       #   read / atomic-write YAML
+│   │   └── errors.py           #   DatasetError
+│   │
+│   ├── training/               # Training pipeline (runs in the worker process)
+│   │   ├── trainer.py          #   YOLOTrainBackend: Roboflow download -> train -> evaluate
+│   │   ├── preprocess.py       #   split flat sources into a trainable dataset
+│   │   ├── dataset_validation.py#  validate a prepared dataset
+│   │   ├── progress_reporter.py#   progress.json for the monitor
+│   │   └── device.py           #   cpu / cuda device check
+│   │
+│   ├── jobs/                   # In-process job queue
+│   │   ├── job_queue.py        #   dispatcher thread, one worker subprocess per job
+│   │   ├── worker.py           #   worker subprocess entry point
+│   │   ├── job_record.py       #   job record (logs/jobs/{id}/job.json)
+│   │   ├── job_files.py        #   per-job file paths
+│   │   ├── log_stream.py       #   throttled progress-bar output for train.log
+│   │   └── result_plots.py     #   confusion matrix / PR curves of a finished job
+│   │
+│   ├── label_studio/           # YOLO -> Label Studio: tasks, labeling config, zip, REST push
+│   ├── inference/              # Test tab: load one model, predict, checkpoint epoch info
+│   ├── model_export/           # .pt -> ONNX (+ OpenVINO) in a subprocess, onnxruntime check
+│   └── system/                 # GPU / memory / disk status, model picker catalog
+│
+├── web/                        # Web UI (plain HTML/CSS/JS, no build step) served at /ui
+│   ├── index.html
+│   ├── css/                    # base, layout, forms, dialogs, then one file per tab/feature
+│   └── js/                     # utils, router, then one file per tab/feature; boot.js last
+│
+├── run.sh                      # Start the API
+└── requirements.txt            # Python dependencies
 ```
+
+The JS files are plain scripts sharing one global scope, loaded in the order listed in
+`web/index.html` (`boot.js` must stay last). CSS files are also order-sensitive (cascade).
 
 Output directories (created automatically):
 
@@ -72,7 +139,7 @@ pip install -r requirements.txt
 ## Running
 
 ```bash
-python -m api_main
+python -m app
 
 # Tail the rotating log file (API + worker share it):
 tail -f logs/api.log

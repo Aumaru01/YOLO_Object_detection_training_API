@@ -1,0 +1,73 @@
+/* Monitor tab: jobs, progress, charts, log, best epoch, result plots. */
+
+/* ---------- monitor ---------- */
+.sidebar-head { display: flex; justify-content: space-between; align-items: baseline; }
+.job-list { display: flex; flex-direction: column; gap: 2px; }
+.job-item { text-align: left; padding: 8px 9px; border-radius: 6px; border: 1px solid transparent; background: none; color: inherit; font: inherit; cursor: pointer; }
+.job-item:hover { background: var(--surface-2); }
+.job-item.active { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.job-item .jn { font-weight: 500; overflow-wrap: anywhere; }
+.job-item .jm { font-size: 12px; color: var(--muted); display: flex; gap: 8px; align-items: center; margin-top: 2px; }
+.status { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; }
+.status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.status.queued { color: var(--muted); }
+.status.started { color: var(--accent); }
+.status.started::before { animation: pulse 1.2s ease-in-out infinite; }
+.status.finished { color: var(--good); }
+.status.failed { color: var(--bad); }
+.status.canceled { color: var(--warn); }
+@keyframes pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .status.started::before { animation: none; } }
+
+.progress-block { margin: 12px 0; }
+.progress-label { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--text-2); margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+.progress { height: 10px; background: var(--surface-2); border-radius: 5px; overflow: hidden; border: 1px solid var(--border); }
+.progress > span { display: block; height: 100%; background: var(--accent); transition: width .4s; }
+.progress.thin { height: 6px; }
+.losses { display: flex; gap: 14px; flex-wrap: wrap; font-family: var(--mono); font-size: 12px; color: var(--text-2); }
+
+.charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }
+@media (max-width: 1100px) { .charts { grid-template-columns: minmax(0, 1fr); } }
+.chart-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px 8px; position: relative; }
+.chart-title { font-weight: 600; font-size: 13px; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-2); margin: 4px 0 6px; }
+.legend i { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin-right: 6px; border-radius: 1px; }
+.chart svg { display: block; width: 100%; height: 200px; overflow: visible; }
+.chart .gridline { stroke: var(--grid); stroke-width: 1; }
+.chart .axis-text { fill: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.chart .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .xhair { stroke: var(--text-2); stroke-width: 1; stroke-dasharray: 3 3; }
+.chart .dot { stroke: var(--surface); stroke-width: 2; }
+.chart-empty { height: 200px; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; }
+.tooltip {
+  position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border);
+  box-shadow: var(--shadow); border-radius: 6px; padding: 6px 9px; font-size: 12px; z-index: 5; white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.tooltip .t-row { display: flex; gap: 8px; align-items: center; }
+.tooltip .t-row b { margin-left: auto; padding-left: 10px; font-weight: 600; }
+
+.console-head { display: flex; align-items: center; gap: 10px; margin: 18px 0 6px; flex-wrap: wrap; }
+.console-head h3 { margin: 0; flex: 1; }
+.console {
+  background: var(--console-bg); color: var(--console-text); font-family: var(--mono); font-size: 12px; line-height: 1.5;
+  padding: 10px 12px; border-radius: var(--radius); height: 420px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0;
+}
+.err-pre { background: var(--bad-soft); padding: 10px; border-radius: 6px; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; overflow: auto; max-height: 300px; }
+.kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; font-size: 13px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+.sys-status { border-top: 1px solid var(--border); padding-top: 10px; font-size: 12px; color: var(--text-2); display: flex; flex-direction: column; gap: 6px; }
+.sys-status .meter { display: grid; grid-template-columns: 60px 1fr auto; gap: 8px; align-items: center; }
+
+/* best.pt epoch */
+.ckpt-epoch { margin: 4px 0 2px; }
+tr.best-row td { background: var(--accent-soft); font-weight: 600; }
+
+/* Monitor: result plots */
+.plots-card { border: 1px solid var(--border); border-radius: var(--radius, 8px); padding: 12px 14px; margin-top: 14px; }
+.plots-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.plots-head h3 { margin: 0; flex: 1; }
+.plots-head .seg { margin-bottom: 0; }
+.plot-names { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.plot-img { display: block; width: 100%; max-width: 900px; height: auto; margin: 0 auto; border-radius: 6px; background: #fff; }

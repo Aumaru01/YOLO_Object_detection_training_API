@@ -1,0 +1,19 @@
+/* Medium and narrow screens. */
+
+/* ---------- medium screens: tabs get their own row ---------- */
+@media (max-width: 1500px) {
+  .topbar { row-gap: 0; }
+  .brand { flex: 1; }
+  .tabs { order: 3; flex-basis: 100%; margin: 0 -20px; padding: 0 12px; border-top: 1px solid var(--border); }
+  .tabs a { padding: 10px 12px 8px; }
+}
+
+/* ---------- narrow screens ---------- */
+@media (max-width: 760px) {
+  .topbar { gap: 0 16px; padding: 0 16px; }
+  .brand { flex: 1; }
+  .tabs { order: 3; flex-basis: 100%; margin: 0 -16px; padding: 0 8px; border-top: 1px solid var(--border); }
+  .tabs a { padding: 10px 10px 8px; }
+  .sidebar { max-height: 45vh; }
+  .ds-list, .job-list { min-height: 0; }
+}

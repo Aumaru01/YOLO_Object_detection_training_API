@@ -1,0 +1,6 @@
+/* Train tab: colour augmentation preset. */
+
+/* Train: colour augmentation preset */
+.aug-box { border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; margin: 6px 0 12px; }
+.aug-box .field { margin-bottom: 4px; }
+#tr-aug-note { margin: 0 0 8px; }

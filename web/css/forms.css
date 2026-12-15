@@ -1,0 +1,44 @@
+/* Form fields and buttons. */
+
+/* ---------- forms ---------- */
+input[type=text], input[type=search], input[type=number], input[type=password], select {
+  width: 100%; padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface); color: var(--text); font: inherit;
+}
+input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.field { display: flex; flex-direction: column; gap: 4px; margin: 0 0 12px; font-weight: 500; border: 0; padding: 0; min-width: 0; }
+.field-label { font-weight: 500; margin-bottom: 4px; display: block; }
+fieldset.field { margin-bottom: 12px; }
+.radio, .check { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; margin: 4px 0; cursor: pointer; }
+.radio.inline { display: inline-flex; margin-right: 14px; }
+.radio input, .check input { margin-top: 3px; }
+.indent { margin: 4px 0 8px 24px; }
+.checks { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.check-list {
+  max-height: 260px; overflow: auto; border: 1px solid var(--border); border-radius: 6px;
+  padding: 4px 8px; margin-top: 6px; background: var(--surface);
+}
+.check-list .check { padding: 3px 0; }
+.check-list .meta { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.check-list .group-label { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 8px 0 2px; }
+details.advanced { margin: 4px 0 14px; }
+details.advanced summary { cursor: pointer; color: var(--text-2); margin-bottom: 10px; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 7px 14px; border-radius: 6px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font: inherit; font-weight: 500; cursor: pointer;
+}
+.btn:hover { background: var(--surface-2); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.primary:hover { filter: brightness(1.07); }
+.btn.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, var(--border)); }
+.btn.small { padding: 3px 10px; font-size: 12.5px; }
+.btn.icon { padding: 5px 9px; }
+.btn.block { width: 100%; }
+.btn:disabled { opacity: .55; cursor: default; }
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+
+.status-line { margin-top: 10px; font-size: 13px; min-height: 1em; }
+.status-line.ok { color: var(--good); }
+.status-line.err { color: var(--bad); white-space: pre-wrap; }

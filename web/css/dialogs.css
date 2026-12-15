@@ -1,0 +1,12 @@
+/* Dialogs and the segmented control. */
+
+/* ---------- dialog ---------- */
+.dialog { width: min(560px, 94vw); border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); padding: 20px; }
+.dialog::backdrop { background: rgba(0,0,0,.45); }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; margin-bottom: 14px; }
+.seg-btn { padding: 6px 14px; border: 0; background: var(--surface); color: var(--text-2); font: inherit; cursor: pointer; }
+.seg-btn.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+progress { width: 100%; }
+.steps { margin: 0; padding-left: 20px; }
+.steps li { margin: 4px 0; }
