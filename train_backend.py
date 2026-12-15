@@ -570,8 +570,16 @@ class ProgressReporter:
             self.state["final_val"] = entry
             self.write(force=True)
             return
+        fitness = _to_float(getattr(trainer, "fitness", None))
+        best = _to_float(getattr(trainer, "best_fitness", None))
+        if fitness is not None:
+            entry["fitness"] = fitness
         self.state["history"].append(entry)
-        self.state["best_fitness"] = _to_float(getattr(trainer, "best_fitness", None))
+        self.state["best_fitness"] = best
+        # ultralytics saves best.pt on the epoch whose fitness equals best_fitness
+        # (fitness = mAP50-95 for detection).
+        if fitness is not None and best is not None and fitness == best:
+            self.state["best_epoch"] = entry["epoch"]
         self.stage("training", f"Epoch {trainer.epoch + 1}/{trainer.epochs} done")
 
     def _on_train_end(self, trainer: Any) -> None:
@@ -744,6 +752,11 @@ class YOLOTrainBackend:
             "mosaic": train_params["mosaic"],
             "mixup": train_params["mixup"],
             "copy_paste": train_params["copy_paste"],
+            # Colour / flip augmentation (.get: jobs queued before these existed)
+            "hsv_h": train_params.get("hsv_h", 0.015),
+            "hsv_s": train_params.get("hsv_s", 0.7),
+            "hsv_v": train_params.get("hsv_v", 0.4),
+            "fliplr": train_params.get("fliplr", 0.5),
             "plots": train_params["plots"],
             "cache": train_params["cache"],
             "device": device,
@@ -752,17 +765,21 @@ class YOLOTrainBackend:
         }
 
         logger.info(
-            "Training — epochs=%s, batch=%s, lr0=%s, device=%s, save='%s'",
-            train_args["epochs"], train_args["batch"], train_args["lr0"],
-            device, self.model_dir,
+            "Training — epochs=%s, batch=%s, lr0=%s, device=%s, hsv=(%s, %s, %s), fliplr=%s, save='%s'",
+            train_args["epochs"], train_args["batch"], train_args["lr0"], device,
+            train_args["hsv_h"], train_args["hsv_s"], train_args["hsv_v"], train_args["fliplr"],
+            self.model_dir,
         )
 
         self.progress.stage("loading", f"Loading model {self.model_name}")
         self.progress.attach(self.model)
         self.model.train(**train_args)
-        logger.info("Training complete.")
+        best_epoch = self.progress.state.get("best_epoch")
+        logger.info("Training complete. best.pt = epoch %s of %s.", best_epoch, len(self.progress.state["history"]))
 
         return {
+            "best_epoch": best_epoch,
+            "epochs_run": len(self.progress.state["history"]),
             "job_name": self.job_name,
             "model_dir": str(self.model_dir),
             "dataset_dir": str(self.dataset_dir),

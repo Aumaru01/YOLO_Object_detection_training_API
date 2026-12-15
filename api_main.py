@@ -18,7 +18,7 @@ from typing import Optional
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from api_schemas import (
@@ -122,6 +122,10 @@ async def log_requests(request: Request, call_next):
             request.method, request.url.path, duration_ms, client, exc,
         )
         raise
+    if request.url.path.startswith("/ui"):
+        # Always revalidate the UI files, so a browser never mixes a new
+        # index.html with a cached old app.js / app.css after an update.
+        response.headers["Cache-Control"] = "no-cache"
     duration_ms = (time.perf_counter() - start) * 1000
     logger.info(
         "HTTP %s %s -> %d in %.1fms (client=%s)",
@@ -373,9 +377,56 @@ def get_job_monitor(job_id: str):
             "exitcode": record.exitcode,
         },
         progress=progress,
+        plots=_job_plots(record) if record.status in ("finished", "failed", "canceled") else [],
         log_size=log_path.stat().st_size if log_path.exists() else 0,
     )
     return detail
+
+
+# Result plots written by ultralytics, shown in the monitor once a job is done.
+PLOT_SPLITS = ("val", "test", "train")  # evaluate() on val/test; train/ = end-of-training validation
+PLOT_NAMES = (
+    "confusion_matrix_normalized.png", "confusion_matrix.png", "results.png",
+    "BoxPR_curve.png", "BoxF1_curve.png", "BoxP_curve.png", "BoxR_curve.png",
+)
+
+
+def _job_model_dir(record: JobRecord) -> Path:
+    model_dir = (record.result or {}).get("model_dir") if isinstance(record.result, dict) else None
+    if model_dir:
+        return Path(model_dir)
+    return Path(record.output_path, record.job_name) if record.output_path else BASE_MODEL_DIR / record.job_name
+
+
+def _job_plots(record: JobRecord) -> list[dict]:
+    base = _job_model_dir(record)
+    plots = []
+    for split in PLOT_SPLITS:
+        for name in PLOT_NAMES:
+            p = base / split / name
+            try:
+                st = p.stat()
+            except OSError:
+                continue
+            plots.append({"split": split, "name": name, "mtime": int(st.st_mtime),
+                          "url": f"/jobs/{record.job_id}/plot?split={split}&name={name}&v={int(st.st_mtime)}"})
+    return plots
+
+
+@app.get("/jobs/{job_id}/plot")
+def get_job_plot(
+    job_id: str,
+    split: str = Query(..., description="val, test or train"),
+    name: str = Query(..., description="e.g. confusion_matrix_normalized.png"),
+):
+    """One result plot (PNG) from the job's model folder."""
+    record = _fetch_job(job_id)
+    if split not in PLOT_SPLITS or name not in PLOT_NAMES:
+        raise HTTPException(status_code=400, detail="Unknown plot.")
+    path = _job_model_dir(record) / split / name
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail=f"{split}/{name} not found for this job.")
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "max-age=3600"})
 
 
 @app.get("/jobs/{job_id}/logs")
@@ -428,6 +479,21 @@ def health_check():
 # Web UI (static single-page app)
 # ---------------------------------------------------------------------------
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+
+@app.get("/ui/", include_in_schema=False)
+@app.get("/ui/index.html", include_in_schema=False)
+def ui_index():
+    """index.html with app.js / app.css links stamped with their modification
+    time, so a browser always fetches the current files after an update instead
+    of mixing a new page with old cached scripts."""
+    html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    for name in ("app.js", "app.css"):
+        version = int((STATIC_DIR / name).stat().st_mtime)
+        html = html.replace(f'"{name}"', f'"{name}?v={version}"')
+    return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
+
+
 app.mount("/ui", StaticFiles(directory=STATIC_DIR, html=True), name="ui")
 
 

@@ -36,6 +36,10 @@ class TrainingConfig(BaseModel):
     mosaic: float = Field(1.0, ge=0, le=1)
     mixup: float = Field(0.2, ge=0, le=1)
     copy_paste: float = Field(0.1, ge=0, le=1)
+    hsv_h: float = Field(0.015, ge=0, le=0.5, description="Hue shift (fraction of the colour wheel, ±). Raise (0.3–0.5) when one class appears in many colours; 0 when classes differ only by colour.")
+    hsv_s: float = Field(0.7, ge=0, le=1, description="Saturation change (±fraction).")
+    hsv_v: float = Field(0.4, ge=0, le=1, description="Brightness change (±fraction).")
+    fliplr: float = Field(0.5, ge=0, le=1, description="Probability of a left-right flip. Use 0 for logos with text.")
     plots: bool = Field(True)
     cache: bool = Field(True)
     device: str = Field(

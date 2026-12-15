@@ -417,3 +417,25 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .ex-file .mono { overflow-wrap: anywhere; }
 .ex-log { height: 260px; margin-top: 6px; }
 #ex-info .notice { overflow-wrap: anywhere; }
+
+/* Datasets: Overview / Images switch; the image grid card sits under the dataset card */
+.ds-views { margin: 12px 0 4px; }
+#ds-preview { margin-top: 16px; scroll-margin-top: 110px; }
+#ds-preview .toolbar { margin-top: 0; }
+
+/* Train: colour augmentation preset */
+.aug-box { border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; margin: 6px 0 12px; }
+.aug-box .field { margin-bottom: 4px; }
+#tr-aug-note { margin: 0 0 8px; }
+
+/* best.pt epoch */
+.ckpt-epoch { margin: 4px 0 2px; }
+tr.best-row td { background: var(--accent-soft); font-weight: 600; }
+
+/* Monitor: result plots */
+.plots-card { border: 1px solid var(--border); border-radius: var(--radius, 8px); padding: 12px 14px; margin-top: 14px; }
+.plots-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.plots-head h3 { margin: 0; flex: 1; }
+.plots-head .seg { margin-bottom: 0; }
+.plot-names { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.plot-img { display: block; width: 100%; max-width: 900px; height: auto; margin: 0 auto; border-radius: 6px; background: #fff; }

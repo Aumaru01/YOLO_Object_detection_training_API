@@ -9,3 +9,4 @@ dataset/
 # UI thumbnail / upload cache
 .cache/
 ui_settings.json
+models/*

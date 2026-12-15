@@ -113,6 +113,8 @@ def _pt_info(pt: Path) -> dict[str, Any]:
         elif names:
             info["class_names"] = list(names)
         info["task"] = getattr(model, "task", None)
+        from api_model_test import checkpoint_epoch_info
+        info["checkpoint"] = checkpoint_epoch_info(ckpt)
     except Exception as exc:  # metadata is a nice-to-have
         info["error"] = f"Couldn't read checkpoint metadata: {exc}"
     return info

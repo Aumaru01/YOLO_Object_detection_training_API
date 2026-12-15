@@ -71,6 +71,15 @@ function setStatus(el, msg, kind = "") {
 }
 const spinner = (text) => `<span class="spinner"></span> ${esc(text)}`;
 
+// "best.pt saved at epoch 37 of 100 · mAP50 0.912 · mAP50-95 0.701" from checkpoint_epoch_info()
+function ckptEpochHtml(c, name) {
+  if (!c || c.saved_epoch == null) return "";
+  const kind = /^best/i.test(name || "") ? "Best epoch" : "Saved at epoch";
+  const m = [c.mAP50 != null ? `mAP50 ${c.mAP50.toFixed(3)}` : "", c.mAP50_95 != null ? `mAP50-95 ${c.mAP50_95.toFixed(3)}` : ""].filter(Boolean).join(" · ");
+  const total = c.epochs_run ? `of ${c.epochs_run} trained${c.epochs_planned && c.epochs_planned > c.epochs_run ? ` (early stop, ${c.epochs_planned} planned)` : ""}` : "";
+  return `<div class="ckpt-epoch"><b>${kind}: ${c.saved_epoch}</b>${total ? ` <span class="muted">${total}</span>` : ""}${m ? ` <span class="muted small">· ${m}</span>` : ""}</div>`;
+}
+
 // Box colours: dark enough for white tag text; class names are always shown
 // on the tag, so identity never relies on colour alone.
 const CLASS_COLORS = ["#2a78d6", "#d4572a", "#12875f", "#a87000", "#c2457a", "#2f7d32",
@@ -99,8 +108,9 @@ function go(tab, params = {}) {
 }
 
 function route() {
-  const { tab, params } = parseHash();
-  const name = ["datasets", "preview", "labelstudio", "train", "monitor", "test", "export"].includes(tab) ? tab : "datasets";
+  let { tab, params } = parseHash();
+  if (tab === "preview") { tab = "datasets"; params.set("view", "images"); }  // old Preview-tab links
+  const name = ["datasets", "labelstudio", "train", "monitor", "test", "export"].includes(tab) ? tab : "datasets";
   state.tab = name;
   $$(".tab-panel").forEach((p) => (p.hidden = p.id !== "tab-" + name));
   $$(".tabs a").forEach((a) => a.classList.toggle("active", a.dataset.tab === name));
@@ -141,8 +151,7 @@ function datasetOptions(filterFn, selected) {
 
 function fillDatasetSelects() {
   const keep = (sel) => $(sel).value;
-  const pv = keep("#pv-dataset"), lsd = keep("#ls-dataset"), tr = keep("#tr-dataset");
-  $("#pv-dataset").innerHTML = datasetOptions(() => true, pv);
+  const lsd = keep("#ls-dataset"), tr = keep("#tr-dataset");
   $("#ls-dataset").innerHTML = datasetOptions(() => true, lsd);
   const trainable = datasetOptions((d) => d.trainable, tr);
   $("#tr-dataset").innerHTML = trainable || `<option value="">No prepared datasets yet — build one on the left</option>`;
@@ -207,7 +216,7 @@ async function showDetails(id, el, opts = {}) {
   }
 }
 
-const DS = { selected: null, info: null, editingClasses: false, renaming: false };
+const DS = { selected: null, info: null, editingClasses: false, renaming: false, view: "overview", folder: null };
 
 function renderDatasetList() {
   const f = $("#ds-filter").value.trim().toLowerCase();
@@ -228,10 +237,11 @@ function renderDatasetList() {
 
 async function selectDataset(id, { refresh = false } = {}) {
   DS.selected = id; DS.editingClasses = false; DS.renaming = false;
+  if (refresh) PV.ds = null;  // reload the image grid too
   renderDatasetList();
   const d = byId(id);
   const el = $("#ds-detail");
-  if (!d) { el.innerHTML = `<div class="empty">Dataset not found.</div>`; return; }
+  if (!d) { el.innerHTML = `<div class="empty">Dataset not found.</div>`; $("#ds-preview").hidden = true; return; }
   DS.info = { ...d, classes: null };
   renderDatasetDetail();
   try {
@@ -246,7 +256,20 @@ async function selectDataset(id, { refresh = false } = {}) {
 
 function renderDatasetDetail() {
   renderDatasetCard();
+  applyDatasetView();
   showDetails(DS.selected, $("#ds-folder-details"), { history: true });
+}
+
+// Overview (counts, classes, folder details) vs Images (preview grid) of the selected dataset.
+function applyDatasetView() {
+  const images = DS.view === "images";
+  const body = $("#ds-overview-body");
+  if (body) body.hidden = images;
+  $$(".ds-views [data-view]", $("#ds-detail")).forEach((b) => b.classList.toggle("active", b.dataset.view === DS.view));
+  $("#ds-preview").hidden = !images || !DS.selected || !byId(DS.selected);
+  if (images && DS.selected && byId(DS.selected) && (PV.ds !== DS.selected || (DS.folder && DS.folder !== PV.folder))) {
+    pvSetDataset(DS.selected, DS.folder);
+  }
 }
 
 function renderDatasetCard() {
@@ -287,10 +310,15 @@ function renderDatasetCard() {
           ? "Has data.yaml with train/val splits — trainable directly"
           : "Flat images/ + labels/ export — merge it into a prepared dataset to train"}">${d.kind === "split" ? "Prepared · trainable" : "Source (images + labels)"}</span>
       </div>
+      <div class="seg ds-views" role="tablist">
+        <button type="button" class="seg-btn" data-view="overview" role="tab">Overview</button>
+        <button type="button" class="seg-btn" data-view="images" role="tab">Images (${fmtInt(d.num_images)})</button>
+      </div>
+      <div id="ds-overview-body">
       ${warnings}${unknown}
       <div class="tiles">${tiles.join("")}</div>
       <div class="btn-row">
-        <button class="btn" data-act="preview">Preview images</button>
+        <button class="btn" data-view="images">Browse images</button>
         <button class="btn" data-act="ls">Export to Label Studio</button>
         ${d.trainable ? `<button class="btn primary" data-act="train" ${pathWarn ? 'title="Repair the data.yaml path first"' : ""}>Train on this dataset</button>` : ""}
         ${d.kind === "flat" ? `<button class="btn primary" data-act="merge">Re-index for training…</button>` : ""}
@@ -299,6 +327,7 @@ function renderDatasetCard() {
       <h3>Folder details</h3>
       <div id="ds-folder-details" class="folder-details"></div>
       <div id="ds-classes">${renderClassTable(d)}</div>
+      </div>
     </div>`;
 }
 
@@ -331,6 +360,8 @@ function renderClassTable(d) {
 }
 
 $("#ds-detail").addEventListener("click", async (ev) => {
+  const vb = ev.target.closest("[data-view]");
+  if (vb) { go("datasets", { ds: DS.selected, ...(vb.dataset.view === "images" ? { view: "images" } : {}) }); return; }
   const btn = ev.target.closest("[data-act]");
   if (!btn) return;
   const d = DS.info;
@@ -365,7 +396,6 @@ $("#ds-detail").addEventListener("click", async (ev) => {
       selectDataset(d.id, { refresh: true });
     }
     else if (act === "refresh") selectDataset(d.id, { refresh: true });
-    else if (act === "preview") go("preview", { ds: d.id });
     else if (act === "ls") go("labelstudio", { ds: d.id });
     else if (act === "train") go("train", { ds: d.id });
     else if (act === "merge") go("train", { sources: d.id });
@@ -380,7 +410,7 @@ $("#ds-detail").addEventListener("keydown", (ev) => {
 });
 $("#ds-list").addEventListener("click", (ev) => {
   const b = ev.target.closest(".ds-item");
-  if (b) go("datasets", { ds: b.dataset.id });
+  if (b) go("datasets", { ds: b.dataset.id, ...(DS.view === "images" ? { view: "images" } : {}) });
 });
 $("#ds-filter").addEventListener("input", renderDatasetList);
 $("#ds-refresh").addEventListener("click", async () => {
@@ -390,9 +420,12 @@ $("#ds-refresh").addEventListener("click", async () => {
 
 Tabs.datasets = {
   enter(params) {
+    DS.view = params.get("view") === "images" ? "images" : "overview";
+    DS.folder = params.get("folder");
     const id = params.get("ds");
     if (id && id !== DS.selected) selectDataset(id);
     else if (!id && !DS.selected && state.datasets.length) selectDataset(state.datasets[0].id);
+    else applyDatasetView();
   },
 };
 
@@ -485,7 +518,7 @@ const fileUrl = (ds, folder, path, thumb) =>
   `/datasets/file?ds=${encodeURIComponent(ds)}&folder=${encodeURIComponent(folder)}&path=${encodeURIComponent(path)}${thumb ? "&thumb=1" : ""}`;
 
 // ---------------------------------------------------------------------------
-// Tab: Preview
+// Dataset images view (preview grid + lightbox), shown on the Datasets tab
 // ---------------------------------------------------------------------------
 const PV = { ds: null, folder: null, cls: "", q: "", unlabeled: false, offset: 0, limit: 48, total: 0, items: [], lb: -1, req: 0 };
 
@@ -493,7 +526,6 @@ function pvSetDataset(id, folder) {
   const d = byId(id);
   if (!d) return;
   PV.ds = id;
-  $("#pv-dataset").value = id;
   $("#pv-folder").innerHTML = d.folders.map((f) =>
     `<option value="${esc(f.key)}">${esc(f.key)} (${fmtInt(f.num_images)})</option>`).join("");
   PV.folder = folder && d.folders.some((f) => f.key === folder) ? folder : d.folders[0]?.key;
@@ -549,9 +581,8 @@ function pvPage(dir) {
 }
 [$("#pv-pager"), $("#pv-pager-top")].forEach((p) => p.addEventListener("click", (e) => {
   const b = e.target.closest("[data-pg]");
-  if (b) { pvPage(+b.dataset.pg); if (p.id === "pv-pager") window.scrollTo({ top: 0 }); }
+  if (b) { pvPage(+b.dataset.pg); if (p.id === "pv-pager") $("#ds-preview").scrollIntoView({ block: "start" }); }
 }));
-$("#pv-dataset").addEventListener("change", (e) => go("preview", { ds: e.target.value }));
 $("#pv-folder").addEventListener("change", (e) => { PV.folder = e.target.value; PV.offset = 0; pvLoad(); });
 $("#pv-class").addEventListener("change", (e) => { PV.cls = e.target.value; PV.offset = 0; pvLoad(); });
 let pvSearchTimer;
@@ -569,12 +600,6 @@ $("#pv-grid").addEventListener("click", (e) => {
   if (t) lbOpen(+t.dataset.i);
 });
 
-Tabs.preview = {
-  enter(params) {
-    const id = params.get("ds") || PV.ds || DS.selected || state.datasets[0]?.id;
-    if (id && id !== PV.ds) pvSetDataset(id, params.get("folder"));
-  },
-};
 
 // ---- Lightbox ---------------------------------------------------------------
 function lbOpen(i) {
@@ -887,6 +912,80 @@ async function trLoadDefaults() {
   }
 }
 
+// Colour / flip augmentation presets
+const AUG_PRESETS = {
+  default: { v: { "#tr-hsv-h": 0.015, "#tr-hsv-s": 0.7, "#tr-hsv-v": 0.4, "#tr-fliplr": 0.5 },
+    note: "ค่าเริ่มต้นของ Ultralytics: เปลี่ยนเฉดสีน้อยมาก (±1.5%) โมเดลจะจำโลโก้ตามสีที่มีในรูป train เป็นหลัก" },
+  multicolor: { v: { "#tr-hsv-h": 0.4, "#tr-hsv-s": 0.7, "#tr-hsv-v": 0.6, "#tr-fliplr": 0 },
+    note: "โลโก้ class เดียวกันแต่มีหลายสี / พื้นหลังต่างกัน: สุ่มเปลี่ยนเฉดสีเกือบทั้งวงล้อสี ให้โมเดลจำรูปร่างแทนสี และไม่กลับภาพซ้าย-ขวา (ตัวหนังสือในโลโก้จะไม่กลับด้าน) ควรเพิ่มรูปจริงของแต่ละสีด้วย โดยเฉพาะแบบสีกลับ (โลโก้สว่างบนพื้นเข้ม กับโลโก้เข้มบนพื้นสว่าง) ซึ่งการสุ่มสีสร้างให้ไม่ได้" },
+  bycolor: { v: { "#tr-hsv-h": 0, "#tr-hsv-s": 0.3, "#tr-hsv-v": 0.3, "#tr-fliplr": 0 },
+    note: "แยก class กันด้วยสีเท่านั้น: ไม่เปลี่ยนเฉดสีเลย เพื่อให้สียังใช้แยก class ได้ (ส่วนใหญ่แม่นกว่าถ้าใช้ class เดียว แล้วค่อยตรวจสีหลัง detect)" },
+  custom: { note: "กำหนดค่าเอง" },
+};
+const AUG_FIELDS = ["#tr-hsv-h", "#tr-hsv-s", "#tr-hsv-v", "#tr-fliplr"];
+function applyAugPreset(name, setValues = true) {
+  const p = AUG_PRESETS[name] || AUG_PRESETS.default;
+  $("#tr-aug-preset").value = name;
+  if (setValues && p.v) for (const [id, val] of Object.entries(p.v)) $(id).value = val;
+  $("#tr-aug-note").textContent = p.note;
+  store.set("tr-aug", JSON.stringify({ preset: name, values: AUG_FIELDS.map((id) => $(id).value) }));
+}
+$("#tr-aug-preset").addEventListener("change", (e) => applyAugPreset(e.target.value, e.target.value !== "custom"));
+AUG_FIELDS.forEach((id) => $(id).addEventListener("input", () => {
+  const match = Object.keys(AUG_PRESETS).find((k) => AUG_PRESETS[k].v && AUG_FIELDS.every((f) => Number($(f).value) === AUG_PRESETS[k].v[f]));
+  applyAugPreset(match || "custom", false);
+}));
+(function restoreAug() {
+  try {
+    const saved = JSON.parse(store.get("tr-aug") || "null");
+    if (saved?.values?.length === AUG_FIELDS.length) AUG_FIELDS.forEach((id, i) => ($(id).value = saved.values[i]));
+    applyAugPreset(saved?.preset || "default", false);
+  } catch { applyAugPreset("default"); }
+})();
+
+// ---- Result plots (confusion matrix etc.) of a finished job ----------------
+const PLOT_SPLIT_LABEL = { val: "Validation split", test: "Test split", train: "End of training (val)" };
+const PLOT_LABEL = {
+  "confusion_matrix_normalized.png": "Confusion matrix (normalized)", "confusion_matrix.png": "Confusion matrix (counts)",
+  "results.png": "Training curves", "BoxPR_curve.png": "PR curve", "BoxF1_curve.png": "F1 curve",
+  "BoxP_curve.png": "Precision curve", "BoxR_curve.png": "Recall curve",
+};
+const PLOTS = { key: null, split: null, name: "confusion_matrix_normalized.png" };
+
+function renderJobPlots(d) {
+  const el = $("#jd-plots");
+  const plots = d.plots || [];
+  const key = d.job_id + "|" + plots.map((p) => p.url).join(",");
+  if (key === PLOTS.key && el.innerHTML) return;  // unchanged: don't reload images on every poll
+  PLOTS.key = key;
+  if (!plots.length) { el.innerHTML = ""; return; }
+  const splits = [...new Set(plots.map((p) => p.split))];
+  if (!splits.includes(PLOTS.split)) PLOTS.split = splits[0];
+  const names = plots.filter((p) => p.split === PLOTS.split).map((p) => p.name);
+  if (!names.includes(PLOTS.name)) PLOTS.name = names.includes("confusion_matrix_normalized.png") ? "confusion_matrix_normalized.png" : names[0];
+  const cur = plots.find((p) => p.split === PLOTS.split && p.name === PLOTS.name);
+  el.innerHTML = `
+    <div class="plots-card">
+      <div class="plots-head">
+        <h3>${esc(PLOT_LABEL[PLOTS.name] || PLOTS.name)}</h3>
+        ${splits.length > 1 ? `<div class="seg" role="tablist">${splits.map((s) =>
+          `<button type="button" class="seg-btn ${s === PLOTS.split ? "active" : ""}" data-plot-split="${s}">${esc(PLOT_SPLIT_LABEL[s] || s)}</button>`).join("")}</div>` : `<span class="muted small">${esc(PLOT_SPLIT_LABEL[PLOTS.split] || PLOTS.split)}</span>`}
+      </div>
+      <div class="plot-names">${names.map((n) =>
+        `<button type="button" class="btn small ${n === PLOTS.name ? "primary" : ""}" data-plot-name="${esc(n)}">${esc(PLOT_LABEL[n] || n)}</button>`).join("")}</div>
+      <a href="${esc(cur.url)}" target="_blank" rel="noopener" title="Open full size"><img class="plot-img" src="${esc(cur.url)}" alt="${esc(PLOT_LABEL[cur.name] || cur.name)} — ${esc(cur.split)}"></a>
+      ${PLOTS.name.startsWith("confusion_matrix") ? `<p class="muted small">แถว = class ที่โมเดลทาย, คอลัมน์ = class จริง · เส้นทแยงคือทายถูก · แถว <b>background</b> (ล่างสุด) = โลโก้ที่โมเดลหาไม่เจอ · คอลัมน์ <b>background</b> (ขวาสุด) = ทายว่ามีโลโก้ทั้งที่ไม่มี (false positive) · ช่องนอกเส้นทแยง = สับสนระหว่าง class</p>` : ""}
+    </div>`;
+}
+$("#tab-monitor").addEventListener("click", (e) => {
+  const s = e.target.closest("[data-plot-split]"), n = e.target.closest("[data-plot-name]");
+  if (!s && !n) return;
+  if (s) PLOTS.split = s.dataset.plotSplit;
+  if (n) PLOTS.name = n.dataset.plotName;
+  PLOTS.key = null;
+  if (MON.detail) renderJobPlots(MON.detail);
+});
+
 $("#tr-submit").addEventListener("click", async () => {
   const st = $("#tr-status"), btn = $("#tr-submit");
   try {
@@ -900,6 +999,7 @@ $("#tr-submit").addEventListener("click", async () => {
       epochs: num("#tr-epochs"), img_size: num("#tr-imgsz"), batch_size: num("#tr-batch"), patience: num("#tr-patience"),
       optimizer: $("#tr-optimizer").value, lr0: num("#tr-lr0"), scale: num("#tr-scale"),
       mosaic: num("#tr-mosaic"), mixup: num("#tr-mixup"), copy_paste: num("#tr-copypaste"),
+      hsv_h: num("#tr-hsv-h"), hsv_s: num("#tr-hsv-s"), hsv_v: num("#tr-hsv-v"), fliplr: num("#tr-fliplr"),
       plots: $("#tr-plots").checked, cache: $("#tr-cache").checked, device: $("#tr-device").value,
     };
     const q = new URLSearchParams({ job_name: job, dataset_path: d.path });
@@ -1104,6 +1204,7 @@ function monSkeleton(d) {
       </div>
       <details id="jd-table"><summary class="muted">Epoch table</summary><div class="table-wrap" style="max-height:320px;overflow:auto;margin-top:8px"></div></details>
       <div id="jd-result"></div>
+      <div id="jd-plots"></div>
       <div class="console-head">
         <h3>Worker output</h3>
         <label class="check"><input type="checkbox" id="jd-autoscroll" ${MON.autoscroll ? "checked" : ""}> Follow</label>
@@ -1172,7 +1273,8 @@ function monRenderDetail() {
     const perEpoch = (last.time - p.train_started_at) / hist.length;
     eta = perEpoch * (p.epochs - hist.length) - (Date.now() / 1000 - last.time);
   }
-  const best = hist.reduce((b, h) => (h["metrics/mAP50-95(B)"] ?? -1) > (b?.["metrics/mAP50-95(B)"] ?? -1) ? h : b, null);
+  const bestByMap = hist.reduce((b, h) => (h["metrics/mAP50-95(B)"] ?? -1) > (b?.["metrics/mAP50-95(B)"] ?? -1) ? h : b, null);
+  const best = (p.best_epoch != null && hist.find((h) => h.epoch === p.best_epoch)) || bestByMap;
   const stage = running || d.status === "finished" ? (STAGE_LABEL[p.stage] || p.stage || "Starting") : (STATUS_LABEL[d.status] || d.status);
   const proc = d.process || {};
   $("#jd-tiles").innerHTML = [
@@ -1180,7 +1282,8 @@ function monRenderDetail() {
     ["Epoch", p.epochs ? `${p.epoch || 0} / ${p.epochs}` : "–"],
     ["Elapsed", fmtDuration(elapsed)],
     ["ETA (max)", running ? fmtDuration(eta) : "–"],
-    ["Best mAP50-95", best ? `${fmtPct(best["metrics/mAP50-95(B)"])}` : "–", false, best ? `epoch ${best.epoch}` : ""],
+    ["best.pt = epoch", best ? `${best.epoch}` : "–", false, best ? `of ${hist.length} run${p.epochs && hist.length < p.epochs && !running ? ` (early stop, ${p.epochs} planned)` : ""}` : ""],
+    ["Best mAP50-95", best ? `${fmtPct(best["metrics/mAP50-95(B)"])}` : "–", false, best ? `mAP50 ${fmtPct(best["metrics/mAP50(B)"])}` : ""],
     ...(p.final_val ? [["best.pt mAP50 / 50-95", `${fmtPct(p.final_val["metrics/mAP50(B)"])} / ${fmtPct(p.final_val["metrics/mAP50-95(B)"])}`, true, "final validation"]] : []),
     ["Precision / Recall", last ? `${fmtPct(last["metrics/precision(B)"], 0)} / ${fmtPct(last["metrics/recall(B)"], 0)}` : "–", true],
     ["Process", proc.pid ? `PID ${proc.pid}` : "–", true, proc.alive ? "alive" : proc.exitcode != null ? `exit code ${proc.exitcode}` : ""],
@@ -1214,7 +1317,7 @@ function monRenderDetail() {
     const cols = ["epoch", "train/box_loss", "train/cls_loss", "train/dfl_loss", "metrics/precision(B)", "metrics/recall(B)", "metrics/mAP50(B)", "metrics/mAP50-95(B)"];
     const heads = ["Epoch", "box", "cls", "dfl", "P", "R", "mAP50", "mAP50-95"];
     $("#jd-table .table-wrap").innerHTML = hist.length ? `<table><thead><tr>${heads.map((h) => `<th class="num">${h}</th>`).join("")}</tr></thead><tbody>${
-      hist.slice().reverse().map((h) => `<tr>${cols.map((c) => `<td class="num">${h[c] == null ? "–" : c === "epoch" ? h[c] : h[c].toFixed(4)}</td>`).join("")}</tr>`).join("")}</tbody></table>`
+      hist.slice().reverse().map((h) => `<tr class="${best && h.epoch === best.epoch ? "best-row" : ""}" ${best && h.epoch === best.epoch ? 'title="best.pt is saved from this epoch"' : ""}>${cols.map((c) => `<td class="num">${h[c] == null ? "–" : c === "epoch" ? (best && h.epoch === best.epoch ? `★ ${h[c]}` : h[c]) : h[c].toFixed(4)}</td>`).join("")}</tr>`).join("")}</tbody></table>`
       : `<p class="muted" style="padding:8px">No epochs yet.</p>`;
   }
 
@@ -1223,6 +1326,8 @@ function monRenderDetail() {
   $("#jd-result").innerHTML = d.status === "finished" && res ? `
     <div class="notice good"><b>Training complete.</b> Weights and plots are in <code>${esc(res.model_dir)}</code>.</div>
     <dl class="kv">${Object.entries(res).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(typeof v === "number" && !Number.isInteger(v) ? v.toFixed(4) : v)}</dd>`).join("")}</dl>` : "";
+
+  renderJobPlots(d);
 
   // Config
   const cfg = { job_id: d.job_id, source: d.source, dataset_path: d.dataset_path, output_path: d.output_path || "(default models/)",
@@ -1295,6 +1400,7 @@ function tsRenderModel() {
   el.className = "status-line";
   el.innerHTML = `<div class="notice good"><b>Loaded:</b> ${esc(m.name)} · ${esc(m.task || "detect")} · ${esc(m.device)} · ${m.num_classes} classes · default imgsz ${m.imgsz}
     <div class="path">${esc(m.path)}</div>
+    ${ckptEpochHtml(m.checkpoint, m.name)}
     <div class="muted small">Loaded ${esc(m.loaded_at)} in ${m.load_seconds}s · file modified ${esc(m.modified)}${m.file_size ? " · " + fmtBytes(m.file_size) : ""}</div></div>
     <div class="ts-classmap-head"><b>Label mapping</b> <span class="muted small">(class index – name, ${m.num_classes} classes)</span></div>
     <div class="ts-classmap">${
@@ -1464,6 +1570,7 @@ async function exInspect() {
     const m = r.model, ex = r.existing;
     $("#ex-imgsz").placeholder = m.imgsz ? `as trained (${m.imgsz})` : "as trained";
     setStatus(el, `<div class="notice">${esc(m.name)} · ${fmtBytes(m.size)} · modified ${esc(m.modified)}${m.class_names ? ` · ${m.class_names.length} classes` : ""}${m.imgsz ? ` · trained at ${m.imgsz}px` : ""}
+      ${ckptEpochHtml(m.checkpoint, m.name)}
       ${m.train_data ? `<div class="muted small">Trained on: <span class="mono">${esc(m.train_data)}</span></div>` : ""}
       ${m.error ? `<div class="muted small">${esc(m.error)}</div>` : ""}</div>
       ${ex.onnx || ex.openvino ? `<div class="muted small" style="margin-top:6px">Already exported next to it (converting again replaces it):</div>${exFileRow("ONNX", ex.onnx, "onnx")}${exFileRow("OpenVINO", ex.openvino, "ov")}` : ""}`);
