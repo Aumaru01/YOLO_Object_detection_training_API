@@ -58,7 +58,7 @@ feature); the logic it calls lives in the other packages, which know nothing abo
 │   │   ├── dataset_import.py   #   zip upload / server-folder import
 │   │   ├── dataset_pipeline.py #   re-index, split (preprocess), repoint state
 │   │   ├── dataset_images.py   #   image preview list + image/thumbnail files
-│   │   ├── label_studio.py     #   Label Studio export / push / config
+│   │   ├── labeling.py         #   /labeling/* — Label tab: upload, save boxes, add class, delete, pre-label
 │   │   ├── model_test.py       #   /test/* — Test tab
 │   │   ├── model_export.py     #   /export/* — Export ONNX tab
 │   │   ├── system.py           #   /models/available, /system/status
@@ -102,7 +102,7 @@ feature); the logic it calls lives in the other packages, which know nothing abo
 │   │   ├── log_stream.py       #   throttled progress-bar output for train.log
 │   │   └── result_plots.py     #   confusion matrix / PR curves of a finished job
 │   │
-│   ├── label_studio/           # YOLO -> Label Studio: tasks, labeling config, zip, REST push
+│   ├── labeling/               # Label tab: write labels, sync to re-index/split copies, upload, add class, pre-label
 │   ├── inference/              # Test tab: load one model, predict, checkpoint epoch info
 │   ├── model_export/           # .pt -> ONNX (+ OpenVINO) in a subprocess, onnxruntime check
 │   └── system/                 # GPU / memory / disk status, model picker catalog
@@ -157,13 +157,13 @@ Open **`http://<host>:1234/`** (redirects to `/ui/`). Nothing extra to install o
 |---|---|
 | **Datasets** | Lists every YOLO dataset found under the dataset root (any depth). *Prepared* = has a `data.yaml` with splits (trainable); *Source* = flat `images/` + `labels/` export (e.g. Label Studio YOLO export). Shows the **class index → data name** table with box/image counts per class. **Rename** a dataset folder (symlinks and `.preprocess_state.json` entries in other datasets that point at it are updated) or **edit class names** (indices — and so label files — stay unchanged). **Import** a zip upload or a folder already on the server. |
 | **Datasets → Images** | The image preview is part of the Datasets tab: switch the selected dataset between **Overview** and **Images**. Images shows the chosen folder (split) with boxes drawn and class names on each box; filter by class, file name, or unlabeled/empty images; click for a full-size view (← → to browse, B toggles boxes). Picking another dataset in the list keeps the Images view. |
-| **Label Studio** | Export a dataset as Label Studio tasks with the existing boxes pre-filled (as annotations or predictions) plus a matching labeling config — download as a zip, or send straight to a Label Studio instance (creates the project and imports the tasks). Images are referenced by URL on this API, or via Label Studio local-file serving. |
-| **Train** | The `1.labeled → 2.re_index_label → 3.preprocessed → train` pipeline: **(1) Re-index** — merge Label Studio exports into one folder with a single `classes.txt` (like `merge_relabel.py`, but existing class indices are kept, new names appended, and images already merged are skipped). **(2) Split** — add the re-indexed images to a prepared dataset (`POST /preprocess_data` logic: only images not split before are added). **(3) Train** — queue a job (`POST /train_local_data`). Starting weights can be a pretrained checkpoint or a previous run's `best.pt`. **Colour augmentation** presets set `hsv_h` / `hsv_s` / `hsv_v` / `fliplr`: *Default*, *Logo in many colours — same class* (hue ±0.4, brightness ±0.6, no flip), *Classes that differ only by colour* (no hue shift), or custom values. |
+| **Label** | Built-in box editor. Pick a folder (or create a new labeled folder), **upload** new images (button or drag-drop) or open an already-labeled image, then draw / move / resize / delete boxes and pick their class. **Save** writes the YOLO label and also updates the image's copies made by re-index and split (class ids remapped by name, missing classes appended), so the next training uses the fix. Extras: **Suggest boxes** with the model loaded in the Test tab, **add a class**, **delete an image** (and its copies), undo/redo, zoom. Keys: `1–9` class · `Del` delete box · `Esc` deselect · `← →` prev/next (saves first) · `Ctrl+S` save · `Ctrl+Z/Y` undo/redo · `+ − 0` zoom. |
+| **Train** | The `1.labeled → 2.re_index_label → 3.preprocessed → train` pipeline: **(1) Re-index** — merge labeled folders into one folder with a single `classes.txt` (like `merge_relabel.py`, but existing class indices are kept, new names appended, and images already merged are skipped). **(2) Split** — add the re-indexed images to a prepared dataset (`POST /preprocess_data` logic: only images not split before are added). **(3) Train** — queue a job (`POST /train_local_data`). Starting weights can be a pretrained checkpoint or a previous run's `best.pt`. **Colour augmentation** presets set `hsv_h` / `hsv_s` / `hsv_v` / `fliplr`: *Default*, *Logo in many colours — same class* (hue ±0.4, brightness ±0.6, no flip), *Classes that differ only by colour* (no hue shift), or custom values. |
 | **Monitor** | Job list plus, per job: stage, epoch/batch progress bars, ETA, live loss and mAP charts (with an epoch table), the worker's live stdout/stderr, process PID/exit code, final metrics or the error traceback, and GPU/RAM/disk usage. Cancel queued or running jobs. |
 | **Test** | Try a model: (1) enter a weights path (e.g. `models/<job>/train/weights/best.pt`, absolute or project-relative; suggestions list trained runs), (2) **Load model** on a chosen device — it stays loaded in the API process until unloaded or replaced, (3) drop / choose / paste images to see detections drawn with class + confidence, timing, and a detection table. Confidence, IoU and image size are adjustable; *Re-run all* reapplies them. Endpoints: `POST /test/load`, `POST /test/predict` (raw image body), `GET /test/model`, `POST /test/unload`. |
 | **Export ONNX** | Convert trained weights to ONNX: (1) enter a `.pt` path — shows its classes, training size and any exports already next to it (flagged if older than the `.pt`), (2) options: image size (default = trained size), batch, opset, device, simplify, dynamic axes, FP16 (GPU only), optionally OpenVINO too, (3) **Convert** — written next to the `.pt` as `<name>.onnx` (replacing an older one), then opened with onnxruntime to show input/output shapes, the embedded label mapping and a CPU test-inference time. Download the `.onnx` (or the OpenVINO folder as a zip) or open it in the Test tab. The conversion runs in a separate process; one at a time. Endpoints: `GET /export/inspect?path=`, `POST /export/onnx`, `GET /export/download?path=`, `GET /export/status`. |
 
-Typical retraining loop: export *YOLO* from Label Studio → **Datasets → Import** into `1.labeled` → **Train → Re-index** into `2.re_index_label` → **Split** into `3.preprocessed` → **Train** → **Monitor**.
+Typical retraining loop: label in the **Label** tab (or **Datasets → Import** a YOLO zip) into `1.labeled` → **Train → Re-index** into `2.re_index_label` → **Split** into `3.preprocessed` → **Train** → **Monitor**.
 
 **Folder details (`dataset_info.json`).** Every Re-index and Split run writes a `dataset_info.json` into the target folder: a one-line `summary` (e.g. *Prepared dataset · 1,271 images · 19 classes · split train-val-test 0.7-0.3-0.0 (890 / 381 / 0) · from 2.reindex*), the configured `split_ratio`, and a `history` of runs (time, sources, ratio, images added). When you pick an existing folder in the Train tab, the UI reads it and shows these details, and pre-fills the val/test ratio with that dataset's ratio so new images are split the same way. Folders created before this file existed show details measured from their contents; the file is written on their next run. The Datasets tab shows the same details plus the full run history (`GET /datasets/details?id=`).
 
@@ -171,7 +171,7 @@ Typical retraining loop: export *YOLO* from Label Studio → **Datasets → Impo
 
 Per-job files live in `logs/jobs/{job_id}/`: `train.log` (worker output), `progress.json` (live progress), `job.json` (job record — so the job list survives an API restart; jobs that were running when the API stopped are shown as failed). Thumbnails are cached in `.cache/thumbs/`.
 
-> The UI has no authentication — like the rest of the API, expose it only on a trusted network. Label Studio's API token is sent to this server only for the one push request and is not stored.
+> The UI has no authentication — like the rest of the API, expose it only on a trusted network.
 
 ### UI endpoints
 
@@ -192,9 +192,14 @@ Dataset ids are paths relative to the dataset root (e.g. `1.labeled/pea_all`).
 | `POST /datasets/repoint-state` `{target_id, source_id}` | Repoint a prepared dataset's split records to this source's images |
 | `GET /datasets/images?id=&folder=&offset=&limit=&class_id=&q=&unlabeled=` | Page of images with parsed boxes |
 | `GET /datasets/file?ds=&folder=&path=&thumb=` | Image or thumbnail |
-| `POST /datasets/labelstudio/export` | Label Studio import zip |
+| `POST /labeling/folders` `{name, group, class_names}` | Create an empty labeled folder |
+| `POST /labeling/upload?id=&name=` | Add an image (raw request body) to a flat folder's `images/` |
+| `GET /labeling/copies?id=&folder=&path=` | The image's re-index / split copies |
+| `PUT /labeling/labels` `{id, folder, path, boxes}` | Save boxes (and sync them to the copies) |
+| `DELETE /labeling/image?id=&folder=&path=` | Delete an image + label (and its copies) |
+| `POST /labeling/classes` `{id, name}` | Append a class |
+| `POST /labeling/prelabel` `{id, folder, path, conf}` | Boxes suggested by the Test tab's model |
 | `GET /jobs/{id}/plot?split=&name=` | A finished job's result plot (confusion matrix, PR/F1 curves, results.png) from `val/`, `test/` or `train/`; listed in `GET /jobs/{id}/monitor` → `plots` |
-| `POST /datasets/labelstudio/push` | Create a Label Studio project and import tasks |
 | `GET /jobs/{job_id}/monitor` | Job status + process info + live training progress |
 | `GET /jobs/{job_id}/logs?offset=&max_bytes=` | Incremental worker log (tail with `next_offset`) |
 | `GET /models/available`, `GET /system/status` | Weights to start from; GPU/RAM/disk snapshot |

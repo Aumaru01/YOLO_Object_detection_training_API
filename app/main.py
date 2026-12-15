@@ -9,7 +9,7 @@ from fastapi import FastAPI
 
 from app.api import (
     dataset_images, dataset_import, dataset_pipeline, dataset_root, datasets, health, job_monitor, jobs,
-    label_studio, model_export, model_test, preprocess, system, training, web_ui,
+    labeling, model_export, model_test, preprocess, system, training, web_ui,
 )
 from app.api.middleware import log_requests
 from app.config import API_LOG_FILE
@@ -26,7 +26,7 @@ app = FastAPI(
 app.middleware("http")(log_requests)
 
 for module in (
-    dataset_root, datasets, dataset_import, dataset_pipeline, dataset_images, label_studio, system,
+    dataset_root, datasets, dataset_import, dataset_pipeline, dataset_images, labeling, system,
     model_test, model_export, preprocess, training, jobs, job_monitor, health, web_ui,
 ):
     app.include_router(module.router)

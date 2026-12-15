@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="css/test-tab.css">
 <link rel="stylesheet" href="css/export-tab.css">
 <link rel="stylesheet" href="css/train-tab.css">
+<link rel="stylesheet" href="css/label-tab.css">
 </head>
 <body>
 <header class="topbar">
@@ -26,7 +27,7 @@
   </div>
   <nav class="tabs" role="tablist">
     <a href="#datasets" data-tab="datasets" role="tab">Datasets</a>
-    <a href="#labelstudio" data-tab="labelstudio" role="tab">Label Studio</a>
+    <a href="#label" data-tab="label" role="tab">Label</a>
     <a href="#train" data-tab="train" role="tab">Train</a>
     <a href="#monitor" data-tab="monitor" role="tab">Monitor <span id="queue-badge" class="badge-count" hidden></span></a>
     <a href="#test" data-tab="test" role="tab">Test</a>
@@ -73,64 +74,78 @@
     </div>
   </section>
 
-  <!-- ================= LABEL STUDIO ================= -->
-  <section id="tab-labelstudio" class="tab-panel" hidden>
-    <div class="cols">
-      <div class="card">
-        <h2>1 · What to export</h2>
-        <label class="field">Dataset <select id="ls-dataset"></select></label>
-        <div class="field"><span class="field-label">Folders</span><div id="ls-folders" class="checks"></div></div>
-        <fieldset class="field">
-          <legend class="field-label">How Label Studio loads the images</legend>
-          <label class="radio"><input type="radio" name="ls-mode" value="url" checked>
-            <span><b>From this server by URL</b><br><span class="muted small">Easiest. The browser running Label Studio must reach this API.</span></span></label>
-          <div class="indent" data-mode="url">
-            <label class="field">This API's address, as seen from Label Studio users
-              <input id="ls-base" type="text" placeholder="http://server:1234"></label>
+  <!-- ================= LABEL ================= -->
+  <section id="tab-label" class="tab-panel" hidden>
+    <div class="lt-layout">
+      <aside class="card lt-side">
+        <label class="field">Folder <select id="lt-dataset"></select></label>
+        <label class="field" id="lt-folder-field">Split / sub-folder <select id="lt-folder"></select></label>
+        <div class="btn-row lt-side-actions">
+          <button id="lt-upload" class="btn small primary" title="Add images to this labeled folder">Upload images…</button>
+          <button id="lt-new-folder" class="btn small">New folder…</button>
+          <input id="lt-file" type="file" accept=".jpg,.jpeg,.png,.bmp,.webp" multiple hidden>
+        </div>
+        <div id="lt-upload-status" class="status-line"></div>
+        <div class="lt-filter">
+          <select id="lt-show" aria-label="Show">
+            <option value="">All images</option>
+            <option value="unlabeled">Unlabeled / empty</option>
+          </select>
+          <input id="lt-search" type="search" placeholder="file name…" aria-label="Search file name">
+        </div>
+        <div id="lt-list" class="lt-list" title="Drop images here to upload"></div>
+        <div class="pager" id="lt-pager"></div>
+      </aside>
+
+      <div class="card lt-main">
+        <div class="lt-toolbar">
+          <button id="lt-prev" class="btn small" title="Previous image (←)">←</button>
+          <span id="lt-name" class="lt-name">No image</span>
+          <button id="lt-next" class="btn small" title="Next image (→)">→</button>
+          <span class="lt-sep"></span>
+          <button id="lt-zoom-out" class="btn small" title="Zoom out (−)">−</button>
+          <button id="lt-zoom-fit" class="btn small" title="Fit (0)">Fit</button>
+          <button id="lt-zoom-in" class="btn small" title="Zoom in (+)">+</button>
+          <button id="lt-undo" class="btn small" title="Undo (Ctrl+Z)">↶</button>
+          <button id="lt-redo" class="btn small" title="Redo (Ctrl+Y)">↷</button>
+          <span class="lt-sep"></span>
+          <button id="lt-prelabel" class="btn small" title="Suggest boxes with the model loaded in the Test tab">Suggest boxes</button>
+          <button id="lt-delete-img" class="btn small danger" title="Delete this image">Delete image</button>
+          <span class="grow"></span>
+          <span id="lt-dirty" class="muted small"></span>
+          <button id="lt-save" class="btn small primary" title="Save (Ctrl+S)">Save</button>
+        </div>
+        <div id="lt-stage" class="lt-stage">
+          <div id="lt-canvas" class="lt-canvas" hidden>
+            <img id="lt-img" alt="" draggable="false">
+            <div id="lt-boxes"></div>
           </div>
-          <label class="radio"><input type="radio" name="ls-mode" value="local_files">
-            <span><b>Label Studio local files</b><br><span class="muted small">Label Studio runs where these files are visible (LOCAL_FILES_SERVING_ENABLED=true).</span></span></label>
-          <div class="indent" data-mode="local_files" hidden>
-            <label class="field">LOCAL_FILES_DOCUMENT_ROOT <input id="ls-docroot" type="text"></label>
-            <label class="field">Local Files storage path (optional, for direct send)
-              <input id="ls-storage" type="text" placeholder="defaults to the dataset folder"></label>
-          </div>
-        </fieldset>
-        <fieldset class="field">
-          <legend class="field-label">Existing labels become</legend>
-          <label class="radio inline"><input type="radio" name="ls-as" value="annotations" checked> Annotations</label>
-          <label class="radio inline"><input type="radio" name="ls-as" value="predictions"> Predictions (pre-labels to review)</label>
-        </fieldset>
-        <label class="check"><input id="ls-unlabeled" type="checkbox" checked> Include images without labels</label>
+          <div id="lt-empty" class="empty">Choose a folder, then pick an image on the left — or upload new ones.</div>
+        </div>
+        <div id="lt-status" class="status-line"></div>
+        <div id="lt-copies" class="muted small lt-copies"></div>
       </div>
 
-      <div class="stack">
-        <div class="card">
-          <h2>2a · Download an import package</h2>
-          <p class="muted">A zip with <code>tasks.json</code> (images + boxes), <code>label_config.xml</code> (labeling interface for these classes) and import instructions.</p>
-          <button id="ls-download" class="btn primary">Download Label Studio export</button>
-          <div id="ls-download-status" class="status-line"></div>
+      <aside class="card lt-panel">
+        <h3>Classes <span class="muted small">(1–9 to pick)</span></h3>
+        <div id="lt-classes" class="lt-classes"></div>
+        <div class="lt-add-class">
+          <input id="lt-new-class" type="text" placeholder="New class name" aria-label="New class name">
+          <button id="lt-add-class" class="btn small">Add</button>
         </div>
-        <div class="card">
-          <h2>2b · Or send it straight to Label Studio</h2>
-          <p class="muted">Creates a project with the right labeling interface and imports every task.</p>
-          <label class="field">Label Studio URL <input id="ls-url" type="text" placeholder="http://labelstudio:8080"></label>
-          <label class="field">API token <span class="muted small">(Account &amp; Settings → Access Token; not stored)</span>
-            <input id="ls-token" type="password" autocomplete="off"></label>
-          <label class="field">Project title <input id="ls-title" type="text" maxlength="50"></label>
-          <button id="ls-push" class="btn primary">Create project &amp; import</button>
-          <div id="ls-push-status" class="status-line"></div>
-        </div>
-        <div class="card subtle">
-          <h2>Round trip</h2>
-          <ol class="steps">
-            <li>Export here, then review / fix boxes in Label Studio.</li>
-            <li>In Label Studio: <b>Export → YOLO</b> (zip).</li>
-            <li>Back here: <b>Datasets → Import dataset</b> with that zip.</li>
-            <li><b>Train → Prepare dataset</b> to merge it in, then start training.</li>
-          </ol>
-        </div>
-      </div>
+        <h3>Boxes <span id="lt-box-count" class="muted small"></span></h3>
+        <div id="lt-box-list" class="lt-box-list"></div>
+        <details class="lt-help">
+          <summary>How to</summary>
+          <ul class="muted small">
+            <li>Drag on the image to draw a box with the selected class.</li>
+            <li>Click a box to select it; drag to move, drag its corners/edges to resize.</li>
+            <li>Pick a class (or press 1–9) to change the selected box's class.</li>
+            <li><b>Del</b> delete box · <b>Esc</b> deselect · <b>← →</b> prev/next image (saves first) · <b>Ctrl+S</b> save · <b>Ctrl+Z / Ctrl+Y</b> undo/redo · <b>+ − 0</b> zoom · Ctrl+wheel zoom.</li>
+            <li>Saving also updates this image's copies made by re-index / split, so the next training uses the fix.</li>
+          </ul>
+        </details>
+      </aside>
     </div>
   </section>
 
@@ -140,7 +155,7 @@
       <div class="stack">
       <div class="card">
         <h2>1 · Re-index labeled folders</h2>
-        <p class="muted">Merge Label Studio exports (e.g. <code>1.labeled/*</code>) into one folder with a single <code>classes.txt</code> (e.g. <code>2.re_index_label</code>). Class ids are remapped by name; existing indices are kept and new class names are appended. Images already merged are skipped.</p>
+        <p class="muted">Merge labeled folders (e.g. <code>1.labeled/*</code>) into one folder with a single <code>classes.txt</code> (e.g. <code>2.re_index_label</code>). Class ids are remapped by name; existing indices are kept and new class names are appended. Images already merged are skipped.</p>
         <div class="field">
           <span class="field-label">Labeled folders to merge <span id="ri-count" class="muted small"></span></span>
           <input id="ri-filter" type="search" placeholder="Filter…">
@@ -396,6 +411,20 @@
 </dialog>
 
 <!-- Image lightbox -->
+<dialog id="lt-folder-dialog" class="dialog">
+  <h2>New labeled folder</h2>
+  <p class="muted small">An empty folder with <code>images/</code>, <code>labels/</code> and a class list, under the current dataset root. Upload images into it, then label them.</p>
+  <label class="field">Group folder <input id="ltf-group" type="text" list="group-options" placeholder="e.g. 1.labeled (empty = root)"></label>
+  <label class="field">Folder name <input id="ltf-name" type="text" placeholder="e.g. new_brand_logo"></label>
+  <label class="field">Class names <span class="muted small">(one per line — order = class index)</span>
+    <textarea id="ltf-classes" rows="5"></textarea></label>
+  <div id="ltf-status" class="status-line"></div>
+  <div class="dialog-actions">
+    <button class="btn" id="ltf-cancel">Cancel</button>
+    <button class="btn primary" id="ltf-create">Create folder</button>
+  </div>
+</dialog>
+
 <dialog id="lightbox" class="lightbox">
   <div class="lb-body">
     <div class="lb-stage"><div class="lb-frame" id="lb-frame"></div></div>
@@ -410,6 +439,7 @@
         <button class="btn" id="lb-prev">← Prev</button>
         <button class="btn" id="lb-next">Next →</button>
       </div>
+      <button class="btn" id="lb-edit">Edit labels</button>
       <p class="muted small">Keys: ← → to browse, B to toggle boxes, Esc to close.</p>
     </aside>
   </div>
@@ -424,7 +454,8 @@
 <script src="js/dataset-import.js"></script>
 <script src="js/image-preview.js"></script>
 <script src="js/lightbox.js"></script>
-<script src="js/label-studio-tab.js"></script>
+<script src="js/label-editor.js"></script>
+<script src="js/label-tab.js"></script>
 <script src="js/train-pipeline.js"></script>
 <script src="js/train-form.js"></script>
 <script src="js/line-chart.js"></script>

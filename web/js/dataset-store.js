@@ -34,8 +34,8 @@ function datasetOptions(filterFn, selected) {
 
 function fillDatasetSelects() {
   const keep = (sel) => $(sel).value;
-  const lsd = keep("#ls-dataset"), tr = keep("#tr-dataset");
-  $("#ls-dataset").innerHTML = datasetOptions(() => true, lsd);
+  const ltd = keep("#lt-dataset"), tr = keep("#tr-dataset");
+  $("#lt-dataset").innerHTML = datasetOptions(() => true, ltd);
   const trainable = datasetOptions((d) => d.trainable, tr);
   $("#tr-dataset").innerHTML = trainable || `<option value="">No prepared datasets yet — build one on the left</option>`;
   fillPipelineSelects();

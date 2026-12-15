@@ -1,11 +1,11 @@
 /* Form fields and buttons. */
 
 /* ---------- forms ---------- */
-input[type=text], input[type=search], input[type=number], input[type=password], select {
+input[type=text], input[type=search], input[type=number], input[type=password], select, textarea {
   width: 100%; padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px;
   background: var(--surface); color: var(--text); font: inherit;
 }
-input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .field { display: flex; flex-direction: column; gap: 4px; margin: 0 0 12px; font-weight: 500; border: 0; padding: 0; min-width: 0; }
 .field-label { font-weight: 500; margin-bottom: 4px; display: block; }
 fieldset.field { margin-bottom: 12px; }
@@ -41,4 +41,5 @@ details.advanced summary { cursor: pointer; color: var(--text-2); margin-bottom:
 
 .status-line { margin-top: 10px; font-size: 13px; min-height: 1em; }
 .status-line.ok { color: var(--good); }
+.status-line.warn { color: var(--warn); }
 .status-line.err { color: var(--bad); white-space: pre-wrap; }

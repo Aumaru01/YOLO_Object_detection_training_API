@@ -31,6 +31,12 @@ async function lbStep(dir) {
   lbOpen(i);
 }
 $("#lb-close").addEventListener("click", () => $("#lightbox").close());
+$("#lb-edit").addEventListener("click", () => {
+  const it = PV.items[PV.lb];
+  if (!it) return;
+  $("#lightbox").close();
+  go("label", { ds: PV.ds, folder: PV.folder, path: it.path });
+});
 $("#lb-prev").addEventListener("click", () => lbStep(-1));
 $("#lb-next").addEventListener("click", () => lbStep(1));
 $("#lightbox").addEventListener("click", (e) => { if (e.target.id === "lightbox") $("#lightbox").close(); });

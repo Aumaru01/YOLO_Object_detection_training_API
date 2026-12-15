@@ -104,7 +104,7 @@ function renderDatasetCard() {
       <div class="tiles">${tiles.join("")}</div>
       <div class="btn-row">
         <button class="btn" data-view="images">Browse images</button>
-        <button class="btn" data-act="ls">Export to Label Studio</button>
+        <button class="btn" data-act="label">Edit labels</button>
         ${d.trainable ? `<button class="btn primary" data-act="train" ${pathWarn ? 'title="Repair the data.yaml path first"' : ""}>Train on this dataset</button>` : ""}
         ${d.kind === "flat" ? `<button class="btn primary" data-act="merge">Re-index for training…</button>` : ""}
         <button class="btn" data-act="refresh" title="Recount images and labels">Recount</button>
@@ -181,7 +181,7 @@ $("#ds-detail").addEventListener("click", async (ev) => {
       selectDataset(d.id, { refresh: true });
     }
     else if (act === "refresh") selectDataset(d.id, { refresh: true });
-    else if (act === "ls") go("labelstudio", { ds: d.id });
+    else if (act === "label") go("label", { ds: d.id });
     else if (act === "train") go("train", { ds: d.id });
     else if (act === "merge") go("train", { sources: d.id });
   } catch (e) {

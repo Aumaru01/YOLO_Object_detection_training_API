@@ -41,7 +41,7 @@ def dataset_file(
     root: Optional[str] = Query(None, description="Dataset root (a configured one); default: current."),
 ):
     """Serve an image (or a cached thumbnail) from a dataset folder.
-    Also used as the image URL inside Label Studio tasks."""
+    Also the image source of the Label tab editor."""
     dataset = require_dataset(ds, root)
     img = http_call(image_files.image_path, dataset, folder, path)
     if thumb:
