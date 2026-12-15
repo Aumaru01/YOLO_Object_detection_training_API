@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="css/export-tab.css">
 <link rel="stylesheet" href="css/train-tab.css">
 <link rel="stylesheet" href="css/label-tab.css">
+<link rel="stylesheet" href="css/models-tab.css">
 </head>
 <body>
 <header class="topbar">
@@ -30,6 +31,7 @@
     <a href="#label" data-tab="label" role="tab">Label</a>
     <a href="#train" data-tab="train" role="tab">Train</a>
     <a href="#monitor" data-tab="monitor" role="tab">Monitor <span id="queue-badge" class="badge-count" hidden></span></a>
+    <a href="#models" data-tab="models" role="tab">Models</a>
     <a href="#test" data-tab="test" role="tab">Test</a>
     <a href="#export" data-tab="export" role="tab">Export ONNX</a>
   </nav>
@@ -281,11 +283,39 @@
       </div>
     </div>
   </section>
+  <!-- ================= MODELS ================= -->
+  <section id="tab-models" class="tab-panel" hidden>
+    <div class="card">
+      <h2>Model files</h2>
+      <div class="md-scan">
+        <label class="field">Folder to scan
+          <input id="md-path" type="text" list="md-path-options" placeholder="e.g. models  or  /home/ai-model/logo-detection/3.0/models">
+          <span class="muted small">Absolute path on the server, or relative to the project folder. Searched recursively for .pt, .onnx, .engine and .torchscript files.</span>
+        </label>
+        <datalist id="md-path-options"></datalist>
+        <button id="md-scan" class="btn primary">Scan</button>
+      </div>
+      <div id="md-status" class="status-line"></div>
+      <div class="md-tools" id="md-tools" hidden>
+        <input id="md-filter" type="search" placeholder="Filter by project or file name…" aria-label="Filter">
+        <select id="md-format" aria-label="Format">
+          <option value="">All formats</option><option value="pt">.pt</option><option value="onnx">.onnx</option>
+          <option value="engine">.engine</option><option value="torchscript">.torchscript</option>
+        </select>
+        <label class="check"><input id="md-group" type="checkbox" checked> Group by project</label>
+      </div>
+      <div id="md-list"></div>
+    </div>
+  </section>
   <!-- ================= TEST ================= -->
   <section id="tab-test" class="tab-panel" hidden>
     <div class="test-layout">
       <div class="card">
-        <h2>1 · Model path</h2>
+        <h2>1 · Model</h2>
+        <label class="field">Project
+          <select id="ts-project"><option value="">Loading projects…</option></select>
+          <span class="muted small" id="ts-project-hint">Picks <span class="mono">&lt;project&gt;.pt</span>, else the newest <span class="mono">best.pt</span>, from the project folder.</span>
+        </label>
         <label class="field">Weights file
           <input id="ts-path" type="text" list="test-model-options" placeholder="models/&lt;job&gt;/train/weights/best.pt">
           <span class="muted small">Absolute path on the server, or relative to the project folder. Suggestions list trained runs and local weights.</span>
@@ -463,6 +493,7 @@
 <script src="js/job-plots.js"></script>
 <script src="js/test-tab.js"></script>
 <script src="js/export-tab.js"></script>
+<script src="js/models-tab.js"></script>
 <script src="js/dataset-root.js"></script>
 <script src="js/boot.js"></script>
 </body>

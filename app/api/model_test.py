@@ -9,13 +9,22 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Query, Request
 from starlette.concurrency import run_in_threadpool
 
+from app.api.job_lookup import job_queue
 from app.inference import loaded_model
+from app.jobs.project_files import list_projects
 from app.inference.weights_path import resolve_weights_path
 from app.schemas.model_test import LoadBody
 
 MAX_IMAGE_BYTES = 30 * 1024 * 1024
 
 router = APIRouter(prefix="/test", tags=["UI: model test"])
+
+
+@router.get("/projects")
+def projects():
+    """Trained project folders, newest first, each with the weights to test:
+    {name}.pt if present, else the newest best.pt (searched recursively)."""
+    return {"projects": list_projects(job_queue.all_jobs())}
 
 
 @router.get("/model")

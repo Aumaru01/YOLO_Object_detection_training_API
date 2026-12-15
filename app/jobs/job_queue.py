@@ -129,6 +129,14 @@ class JobQueue:
             process.terminate()
         return "canceled"
 
+    def remove(self, job_id: str) -> Optional[JobRecord]:
+        """Forget a job that is no longer queued or running (its files are the caller's)."""
+        with self._lock:
+            record = self._jobs.get(job_id)
+            if record is None or record.status in ("queued", "started") or record.process is not None:
+                return None
+            return self._jobs.pop(job_id)
+
     def _dispatch_loop(self) -> None:
         while True:
             job_id = self._pending.get()

@@ -25,7 +25,7 @@ function go(tab, params = {}) {
 function route() {
   let { tab, params } = parseHash();
   if (tab === "preview") { tab = "datasets"; params.set("view", "images"); }  // old Preview-tab links
-  const name = ["datasets", "label", "train", "monitor", "test", "export"].includes(tab) ? tab : "datasets";
+  const name = ["datasets", "label", "train", "monitor", "models", "test", "export"].includes(tab) ? tab : "datasets";
   state.tab = name;
   $$(".tab-panel").forEach((p) => (p.hidden = p.id !== "tab-" + name));
   $$(".tabs a").forEach((a) => a.classList.toggle("active", a.dataset.tab === name));

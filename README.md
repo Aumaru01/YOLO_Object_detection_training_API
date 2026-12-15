@@ -50,7 +50,7 @@ feature); the logic it calls lives in the other packages, which know nothing abo
 │   ├── api/                    # HTTP routes — one module per feature
 │   │   ├── training.py         #   POST /train_roboflow_data, /train_local_data
 │   │   ├── preprocess.py       #   POST /preprocess_data
-│   │   ├── jobs.py             #   GET/DELETE /jobs/{id}, GET /queue
+│   │   ├── jobs.py             #   GET/DELETE /jobs/{id}, DELETE /jobs/{id}/project, GET /queue
 │   │   ├── job_monitor.py      #   /jobs/{id}/monitor, /plot, /logs
 │   │   ├── health.py           #   GET /health
 │   │   ├── dataset_root.py     #   /settings — the dataset root the UI works in
@@ -59,6 +59,7 @@ feature); the logic it calls lives in the other packages, which know nothing abo
 │   │   ├── dataset_pipeline.py #   re-index, split (preprocess), repoint state
 │   │   ├── dataset_images.py   #   image preview list + image/thumbnail files
 │   │   ├── labeling.py         #   /labeling/* — Label tab: upload, save boxes, add class, delete, pre-label
+│   │   ├── model_files.py      #   /model-files/* — Models tab: scan a folder, info, rename, delete
 │   │   ├── model_test.py       #   /test/* — Test tab
 │   │   ├── model_export.py     #   /export/* — Export ONNX tab
 │   │   ├── system.py           #   /models/available, /system/status
@@ -100,9 +101,11 @@ feature); the logic it calls lives in the other packages, which know nothing abo
 │   │   ├── job_record.py       #   job record (logs/jobs/{id}/job.json)
 │   │   ├── job_files.py        #   per-job file paths
 │   │   ├── log_stream.py       #   throttled progress-bar output for train.log
-│   │   └── result_plots.py     #   confusion matrix / PR curves of a finished job
+│   │   ├── result_plots.py     #   confusion matrix / PR curves of a finished job
+│   │   └── project_files.py    #   project folders: find weights to test, delete a project
 │   │
 │   ├── labeling/               # Label tab: write labels, sync to re-index/split copies, upload, add class, pre-label
+│   ├── model_files/            # Models tab: find weights under a folder, checkpoint info, rename / delete
 │   ├── inference/              # Test tab: load one model, predict, checkpoint epoch info
 │   ├── model_export/           # .pt -> ONNX (+ OpenVINO) in a subprocess, onnxruntime check
 │   └── system/                 # GPU / memory / disk status, model picker catalog
@@ -159,8 +162,9 @@ Open **`http://<host>:1234/`** (redirects to `/ui/`). Nothing extra to install o
 | **Datasets → Images** | The image preview is part of the Datasets tab: switch the selected dataset between **Overview** and **Images**. Images shows the chosen folder (split) with boxes drawn and class names on each box; filter by class, file name, or unlabeled/empty images; click for a full-size view (← → to browse, B toggles boxes). Picking another dataset in the list keeps the Images view. |
 | **Label** | Built-in box editor. Pick a folder (or create a new labeled folder), **upload** new images (button or drag-drop) or open an already-labeled image, then draw / move / resize / delete boxes and pick their class. **Save** writes the YOLO label and also updates the image's copies made by re-index and split (class ids remapped by name, missing classes appended), so the next training uses the fix. Extras: **Suggest boxes** with the model loaded in the Test tab, **add a class**, **delete an image** (and its copies), undo/redo, zoom. Keys: `1–9` class · `Del` delete box · `Esc` deselect · `← →` prev/next (saves first) · `Ctrl+S` save · `Ctrl+Z/Y` undo/redo · `+ − 0` zoom. |
 | **Train** | The `1.labeled → 2.re_index_label → 3.preprocessed → train` pipeline: **(1) Re-index** — merge labeled folders into one folder with a single `classes.txt` (like `merge_relabel.py`, but existing class indices are kept, new names appended, and images already merged are skipped). **(2) Split** — add the re-indexed images to a prepared dataset (`POST /preprocess_data` logic: only images not split before are added). **(3) Train** — queue a job (`POST /train_local_data`). Starting weights can be a pretrained checkpoint or a previous run's `best.pt`. **Colour augmentation** presets set `hsv_h` / `hsv_s` / `hsv_v` / `fliplr`: *Default*, *Logo in many colours — same class* (hue ±0.4, brightness ±0.6, no flip), *Classes that differ only by colour* (no hue shift), or custom values. |
-| **Monitor** | Job list plus, per job: stage, epoch/batch progress bars, ETA, live loss and mAP charts (with an epoch table), the worker's live stdout/stderr, process PID/exit code, final metrics or the error traceback, and GPU/RAM/disk usage. Cancel queued or running jobs. |
-| **Test** | Try a model: (1) enter a weights path (e.g. `models/<job>/train/weights/best.pt`, absolute or project-relative; suggestions list trained runs), (2) **Load model** on a chosen device — it stays loaded in the API process until unloaded or replaced, (3) drop / choose / paste images to see detections drawn with class + confidence, timing, and a detection table. Confidence, IoU and image size are adjustable; *Re-run all* reapplies them. Endpoints: `POST /test/load`, `POST /test/predict` (raw image body), `GET /test/model`, `POST /test/unload`. |
+| **Monitor** | Job list plus, per job: stage, epoch/batch progress bars, ETA, live loss and mAP charts (with an epoch table), the worker's live stdout/stderr, process PID/exit code, final metrics or the error traceback, and GPU/RAM/disk usage. Cancel queued or running jobs. **Delete project** removes a run that trained badly or was canceled: its output folder (weights, plots) and its log/record (a running job is canceled first; the dataset is not touched). |
+| **Models** | Enter a folder path (absolute or project-relative; recent paths are remembered), then **Scan** — it is searched recursively for `.pt`, `.onnx`, `.engine` and `.torchscript` files, grouped by project (the folder above `train*/weights/`), with `<project>.pt` / `best` / `last` tagged. Per file: **info** (saved epoch, mAP / P / R, classes, training data — read from the checkpoint), **Test** (opens it in the Test tab), **Export** (ONNX tab), **Rename** (same folder) and **Delete**. **Delete project** removes a whole project folder (weights, plots, results; plus its job record and log if it was a training job — refused while that job runs, for folders holding a dataset, and for the scanned folder itself). Endpoints: `GET /model-files/scan?path=`, `GET /model-files/info?path=`, `POST /model-files/rename`, `DELETE /model-files/file?path=&root=`, `DELETE /model-files/project?root=&project=`. |
+| **Test** | Try a model: (1) pick a **project** — the weights are found automatically by searching its folder recursively for `<project>.pt`, else the newest `best.pt` (the newest project is preselected) — or type any weights path (absolute or project-relative), (2) **Load model** on a chosen device — it stays loaded in the API process until unloaded or replaced, (3) drop / choose / paste images to see detections drawn with class + confidence, timing, and a detection table. Confidence, IoU and image size are adjustable; *Re-run all* reapplies them. Endpoints: `POST /test/load`, `POST /test/predict` (raw image body), `GET /test/model`, `POST /test/unload`, `GET /test/projects`. |
 | **Export ONNX** | Convert trained weights to ONNX: (1) enter a `.pt` path — shows its classes, training size and any exports already next to it (flagged if older than the `.pt`), (2) options: image size (default = trained size), batch, opset, device, simplify, dynamic axes, FP16 (GPU only), optionally OpenVINO too, (3) **Convert** — written next to the `.pt` as `<name>.onnx` (replacing an older one), then opened with onnxruntime to show input/output shapes, the embedded label mapping and a CPU test-inference time. Download the `.onnx` (or the OpenVINO folder as a zip) or open it in the Test tab. The conversion runs in a separate process; one at a time. Endpoints: `GET /export/inspect?path=`, `POST /export/onnx`, `GET /export/download?path=`, `GET /export/status`. |
 
 Typical retraining loop: label in the **Label** tab (or **Datasets → Import** a YOLO zip) into `1.labeled` → **Train → Re-index** into `2.re_index_label` → **Split** into `3.preprocessed` → **Train** → **Monitor**.
@@ -301,6 +305,14 @@ Only cancels a job the API still has in memory and that hasn't finished yet (`qu
 curl -X DELETE http://localhost:1234/jobs/my_logo_v1
 ```
 
+### `DELETE /jobs/{job_id}/project` — Delete a project
+
+Deletes the job's output folder (`models/{job_name}/` or `{output_path}/{job_name}/`: weights, plots) and `logs/jobs/{job_id}/`, and forgets the job. `409` while the job is `queued`/`started` unless `?cancel=true` (then it is canceled first). The dataset is never touched.
+
+```bash
+curl -X DELETE "http://localhost:1234/jobs/my_logo_v1/project?cancel=true"
+```
+
 ### `GET /queue` — View queue status
 
 ```bash
@@ -419,7 +431,7 @@ A `data.yaml` (searched for directly at the given path, then recursively in subd
 `/train_roboflow_data` jobs execute three steps in sequence; `/train_local_data` jobs skip the download step:
 
 1. **Download** (roboflow only) — Fetches the dataset from Roboflow into `dataset/{job_name}/`.
-2. **Train** — Fine-tunes the YOLOv8 model. Weights are saved to `{model_dir}/train/weights/` (`best.pt`, `last.pt`).
+2. **Train** — Fine-tunes the YOLOv8 model. Weights are saved to `{model_dir}/train/weights/` (`best.pt`, `last.pt`), and `best.pt` is copied to `{model_dir}/{job_name}.pt` (also returned as `result.weights`).
 3. **Evaluate** — Runs validation against the `val` split, saving plots/results to `{model_dir}/val/`, and returns `mAP50`/`mAP50_95`. If the dataset's `data.yaml` also defines a `test` split, a second pass runs against it, saving to `{model_dir}/test/` and adding `test_mAP50`/`test_mAP50_95` to the result.
 
 `{model_dir}` is `{output_path}/{job_name}/` if you passed `output_path`, or `models/{job_name}/` if you didn't — always scoped to the job, even when several jobs share one `output_path`. Job results and status are kept in memory for the lifetime of the API process; trained models and evaluation results persist on disk under `{model_dir}`. Datasets persist wherever they live — `dataset/{job_name}/` for Roboflow downloads, or whatever `dataset_path` was given for local jobs.

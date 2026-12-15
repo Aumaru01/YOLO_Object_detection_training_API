@@ -4,7 +4,7 @@
 // ---------------------------------------------------------------------------
 // Tab: Test (1. model path -> 2. load -> 3. images)
 // ---------------------------------------------------------------------------
-const TS = { model: null, items: [], seq: 0, ready: false };
+const TS = { model: null, items: [], seq: 0, ready: false, projects: null };
 
 function tsRenderModel() {
   const m = TS.model, el = $("#ts-model");
@@ -33,6 +33,30 @@ async function tsLoadOptions() {
     $("#ts-device").innerHTML = sys.gpus.map((g) => `<option value="cuda:${g.index}">cuda:${g.index} · ${esc(g.name)}</option>`).join("") + `<option value="cpu">cpu</option>`;
   } catch { $("#ts-device").innerHTML = `<option>cpu</option><option>cuda:0</option>`; }
 }
+
+// ---- project picker: project folder -> its weights file -----------------------
+async function tsLoadProjects() {
+  try {
+    const r = await api("/test/projects");
+    TS.projects = r.projects;
+  } catch (e) { TS.projects = []; $("#ts-project-hint").textContent = "Could not list projects: " + e.message; }
+  const sel = $("#ts-project"), path = $("#ts-path").value.trim();
+  sel.innerHTML = `<option value="">— choose a project (or type a path below) —</option>` + TS.projects.map((p, i) =>
+    `<option value="${i}" ${p.weights ? "" : "disabled"}>${esc(p.name)}${p.status && p.status !== "finished" ? ` (${esc(p.status)})` : ""}${
+      p.weights ? (p.weights_kind === "project" ? "" : " · best.pt") : " · no weights yet"}</option>`).join("");
+  const i = TS.projects.findIndex((p) => p.weights && p.weights === path);
+  sel.value = i >= 0 ? String(i) : "";
+}
+/** Pick a project: fill in its weights path. Auto-picks the newest project when no path is set. */
+function tsPickProject(i) {
+  const p = TS.projects?.[i];
+  if (!p?.weights) return;
+  $("#ts-project").value = String(i);
+  $("#ts-path").value = p.weights;
+  $("#ts-project-hint").innerHTML = `Using <span class="mono">${esc(p.weights.replace(p.dir + "/", ""))}</span> in <span class="mono">${esc(p.dir)}</span>`;
+}
+$("#ts-project").addEventListener("change", (e) => { if (e.target.value !== "") tsPickProject(+e.target.value); });
+$("#ts-path").addEventListener("input", () => { $("#ts-project").value = ""; });
 
 $("#ts-load").addEventListener("click", async () => {
   const btn = $("#ts-load"), el = $("#ts-model");
@@ -144,6 +168,13 @@ Tabs.test = {
     }
     try { const r = await api("/test/model"); TS.model = r.model; } catch { /* keep current */ }
     if (TS.model) { $("#ts-path").value = TS.model.path; $("#ts-device").value = TS.model.device; }
+    const first = !TS.projects;
+    await tsLoadProjects();   // every visit: new runs may have finished
+    if (first && !TS.model && $("#ts-project").value === "") {
+      // no model loaded and the last path isn't a project's weights: take the newest project
+      const i = TS.projects.findIndex((p) => p.weights);
+      if (i >= 0) tsPickProject(i);
+    }
     if (TS.pendingPath) {  // from Export → "Test in Test tab": prefill, user clicks Load
       $("#ts-path").value = TS.pendingPath; TS.pendingPath = null;
       if (TS.model?.path !== $("#ts-path").value) $("#ts-path").focus();

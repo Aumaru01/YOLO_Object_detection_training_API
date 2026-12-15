@@ -93,6 +93,7 @@ function monSkeleton(d) {
         <div class="grow"><h1 id="jd-name"></h1><div class="path" id="jd-dataset"></div></div>
         <span id="jd-status"></span>
         <button class="btn danger" id="jd-cancel" hidden>Cancel job</button>
+        <button class="btn danger" id="jd-delete" title="Delete this run's folder (weights, plots) and its logs">Delete project</button>
       </div>
       <div id="jd-notice"></div>
       <div class="tiles" id="jd-tiles"></div>
@@ -120,6 +121,7 @@ function monSkeleton(d) {
     try { const r = await api(`/jobs/${encodeURIComponent(d.job_id)}`, { method: "DELETE" }); toast(r.message, "ok"); monTick(); monRefreshQueue(); }
     catch (e) { toast(e.message, "err"); btn.disabled = false; }
   });
+  $("#jd-delete").addEventListener("click", () => monDeleteProject(d.job_id));
   $("#jd-autoscroll").addEventListener("change", (e) => { MON.autoscroll = e.target.checked; });
   $("#jd-fulllog").addEventListener("click", async () => {
     try {
@@ -132,6 +134,30 @@ function monSkeleton(d) {
   });
   for (const [id, series] of [["#lg-loss", LOSS_SERIES], ["#lg-map", MAP_SERIES]]) {
     $(id).innerHTML = series.map((s) => `<span><i style="background:var(${s.color})"></i>${esc(s.label)}</span>`).join("");
+  }
+}
+
+async function monDeleteProject(id) {
+  const d = MON.detail?.job_id === id ? MON.detail : { job_id: id, job_name: id, status: "" };
+  const active = d.status === "queued" || d.status === "started";
+  const name = d.job_name || id;
+  if (!confirm(`Delete project "${name}"?\n\n` +
+    (active ? `The job is ${STATUS_LABEL[d.status].toLowerCase()} — it will be canceled first.\n\n` : "") +
+    `This removes its output folder (weights incl. ${name}.pt / best.pt, plots) and its training log.\nThe dataset is not touched. This cannot be undone.`)) return;
+  const btn = $("#jd-delete");
+  if (btn) { btn.disabled = true; btn.innerHTML = spinner("Deleting…"); }
+  try {
+    const r = await api(`/jobs/${encodeURIComponent(id)}/project?cancel=${active}`, { method: "DELETE" });
+    toast(`Deleted project ${name}` + (r.removed.length ? "" : " (no files were left)"), "ok");
+    MON.selected = null; MON.detail = null; MON.renderedFor = null;
+    $("#job-detail").innerHTML = `<div class="empty">Project deleted. Select another job.</div>`;
+    await monRefreshQueue();
+    monRenderList();
+    if (location.hash.includes("job=")) go("monitor");
+    TS.projects = null;   // Test tab: re-list projects next time
+  } catch (e) {
+    toast(e.message, "err");
+    if (btn) { btn.disabled = false; btn.textContent = "Delete project"; }
   }
 }
 

@@ -180,16 +180,30 @@ class YOLOTrainBackend:
         self.model.train(**train_args)
         best_epoch = self.progress.state.get("best_epoch")
         logger.info("Training complete. best.pt = epoch %s of %s.", best_epoch, len(self.progress.state["history"]))
+        weights = self._copy_best_weights()
 
         return {
             "best_epoch": best_epoch,
             "epochs_run": len(self.progress.state["history"]),
             "job_name": self.job_name,
             "model_dir": str(self.model_dir),
+            "weights": str(weights) if weights else None,
             "dataset_dir": str(self.dataset_dir),
             "epochs": train_args["epochs"],
             "device": device,
         }
+
+    def _copy_best_weights(self) -> Optional[Path]:
+        """Copy this run's best.pt to model_dir/{job_name}.pt (the project's model file)."""
+        trainer = getattr(self.model, "trainer", None)
+        best = Path(getattr(trainer, "best", "") or "")
+        if not best.is_file():
+            logger.warning("best.pt not found after training (%s) — no %s.pt copy made.", best, self.job_name)
+            return None
+        target = self.model_dir / f"{self.job_name}.pt"
+        shutil.copy2(best, target)
+        logger.info("Copied %s -> %s", best, target)
+        return target
 
     # ------------------------------------------------------------------
     # Evaluation
