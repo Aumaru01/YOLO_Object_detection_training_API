@@ -7,8 +7,13 @@
 .md-tools select { width: auto; }
 .md-tools .check { margin: 0; }
 
-.md-group { margin-top: 16px; }
-.md-group-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.md-group { border: 1px solid var(--border); border-radius: var(--radius); margin-top: 8px; background: var(--surface); }
+.md-group-head { display: flex; align-items: center; gap: 10px; padding: 8px 12px; cursor: pointer; user-select: none; }
+.md-group-head:hover { background: var(--surface-2); }
+.md-group-head .grow { flex: 1; }
+.md-caret { width: 12px; color: var(--text-2); }
+.md-group.open .md-group-head { border-bottom: 1px solid var(--border); }
+.md-group .table-wrap { border: 0; border-radius: 0 0 var(--radius) var(--radius); }
 .md-group h3 { margin: 0; font-size: 14px; }
 .md-table td { vertical-align: middle; }
 .md-table td.nowrap { white-space: nowrap; }
@@ -33,3 +38,4 @@
   .md-scan { grid-template-columns: 1fr; }
   .md-scan .btn { margin-top: 0; }
 }
+.md-none { margin: 0; padding: 8px 12px 10px 34px; }

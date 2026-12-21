@@ -1,7 +1,7 @@
 /* Models tab: enter a folder, scan it for weights, then inspect / test / export / rename / delete. */
 "use strict";
 
-const MD = { root: "", models: [], open: new Set(), info: new Map(), seq: 0 };
+const MD = { root: "", models: [], open: new Set(), expanded: new Set(), info: new Map(), seq: 0 };
 const MD_ROLE = { project: "project", best: "best", last: "last", other: "" };
 
 function mdRecentPaths() {
@@ -27,6 +27,7 @@ async function mdScan() {
   try {
     const r = await api("/model-files/scan?" + new URLSearchParams({ path }));
     if (seq !== MD.seq) return;
+    if (r.root !== MD.root) MD.expanded.clear();   // keep open projects on a re-scan of the same folder
     MD.root = r.root; MD.models = r.models; MD.open.clear();
     mdRemember(path);
     const projects = new Set(r.models.map((m) => m.project)).size;
@@ -54,8 +55,8 @@ function mdRow(m) {
       <td class="num">${fmtBytes(m.size)}</td>
       <td class="nowrap">${esc(m.modified)}</td>
       <td class="md-acts">
-        <button class="btn small" data-act="test" title="Open in the Test tab">Test</button>
-        ${m.format === "pt" ? `<button class="btn small" data-act="export" title="Convert to ONNX in the Export tab">Export</button>` : ""}
+        ${m.role === "project" ? "" : `<button class="btn small" data-act="test" title="Open in the Test tab">Test</button>`}
+        ${m.format === "pt" && m.role !== "project" ? `<button class="btn small" data-act="export" title="Convert to ONNX in the Export tab">Export</button>` : ""}
         <button class="btn small" data-act="rename">Rename</button>
         <button class="btn small danger" data-act="delete">Delete</button>
       </td>
@@ -92,14 +93,62 @@ function mdRender() {
   }
   const groups = new Map();
   for (const m of list) { if (!groups.has(m.project)) groups.set(m.project, []); groups.get(m.project).push(m); }
-  $("#md-list").innerHTML = [...groups].map(([project, ms]) => `
-    <div class="md-group">
-      <div class="md-group-head">
-        <h3>${esc(project)} <span class="muted small">${ms.length} file${ms.length === 1 ? "" : "s"} · ${fmtBytes(ms.reduce((a, m) => a + m.size, 0))}</span></h3>
+  const filtering = !!$("#md-filter").value.trim();   // a filter shows the matching files expanded
+  $("#md-list").innerHTML = [...groups].map(([project, ms]) => {
+    const open = filtering || MD.expanded.has(project);
+    const latest = ms.reduce((a, m) => (m.mtime > a.mtime ? m : a), ms[0]);
+    const rows = ms.filter((m) => m.role !== "project");   // <project>.pt is the group itself: no row of its own
+    return `
+    <div class="md-group ${open ? "open" : ""}">
+      <div class="md-group-head" data-project="${esc(project)}" role="button" tabindex="0" aria-expanded="${open}">
+        <span class="md-caret">${open ? "▾" : "▸"}</span>
+        <h3>${esc(project)}</h3>
+        <span class="muted small">${rows.length} file${rows.length === 1 ? "" : "s"} · ${fmtBytes(ms.reduce((a, m) => a + m.size, 0))} · ${esc(latest.modified)}</span>
+        <span class="grow"></span>
+        <button class="btn small" data-dl-project="${esc(project)}" title="Zip: metrics results/ + ${esc(project.split("/").pop())}.onnx + class_mapping.txt">Download</button>
         ${mdProjectRel(project) ? `<button class="btn small danger" data-del-project="${esc(project)}" title="Delete the whole project folder">Delete project</button>` : ""}
       </div>
-      <div class="table-wrap"><table class="md-table">${head}<tbody>${ms.map(mdRow).join("")}</tbody></table></div>
-    </div>`).join("");
+      ${!open ? "" : rows.length ? `<div class="table-wrap"><table class="md-table">${head}<tbody>${rows.map(mdRow).join("")}</tbody></table></div>`
+        : `<p class="muted small md-none">No other model files in this project.</p>`}
+    </div>`;
+  }).join("");
+}
+
+/** Zip of the project: metrics images, best.onnx renamed to <project>.onnx, class_mapping.txt.
+ *  A missing (or older-than-best.pt) best.onnx is converted first. */
+async function mdDownloadProject(project, btn) {
+  const st = $("#md-status"), q = new URLSearchParams({ root: MD.root, project });
+  btn.disabled = true;
+  const label = btn.textContent;
+  btn.innerHTML = spinner("Preparing…");
+  try {
+    const c = await api("/model-files/package/check?" + q);
+    const onnxName = c.onnx.split("/").pop();
+    if (!c.onnx_exists || c.onnx_stale) {
+      const why = c.onnx_exists ? `${onnxName} is older than ${c.source_pt.split("/").pop()}` : `No ${onnxName} in this project yet`;
+      toast(`${why} — converting to ONNX now…`);
+      setStatus(st, spinner(`${why} — converting <span class="mono">${esc(c.source_pt)}</span> to ONNX (this can take a minute)…`), "warn");
+      btn.innerHTML = spinner("Converting…");
+      const r = await api("/export/onnx", { json: { path: c.source_pt, device: "cpu" } });
+      if (!r.ok) throw new Error("ONNX conversion failed: " + r.error);
+      toast(`Converted ${onnxName} in ${r.seconds}s`, "ok");
+      await mdScan();   // the new .onnx shows up in the list
+    }
+    setStatus(st, `Downloading <b>${esc(c.project)}.zip</b> — ${c.metrics.length} metric image${c.metrics.length === 1 ? "" : "s"}, ${esc(c.project)}.onnx, class_mapping.txt` +
+      (c.metrics_missing.length ? ` · not found in the project: ${c.metrics_missing.map(esc).join(", ")}` : ""), c.metrics_missing.length ? "warn" : "ok");
+    const a = document.createElement("a");
+    a.href = "/model-files/package?" + q;
+    a.download = `${c.project}.zip`;
+    document.body.appendChild(a); a.click(); a.remove();
+  } catch (e) {
+    setStatus(st, esc(e.message), "err");
+    toast(e.message, "err");
+  } finally { btn.disabled = false; btn.textContent = label; }
+}
+
+function mdToggleProject(project) {
+  if (MD.expanded.has(project)) MD.expanded.delete(project); else MD.expanded.add(project);
+  mdRender();
 }
 
 /** Project path relative to the scan root ("" when the files sit directly in the root — not deletable here). */
@@ -159,6 +208,10 @@ async function mdDelete(m) {
 $("#md-list").addEventListener("click", (e) => {
   const del = e.target.closest("[data-del-project]");
   if (del) { mdDeleteProject(del.dataset.delProject); return; }
+  const dl = e.target.closest("[data-dl-project]");
+  if (dl) { mdDownloadProject(dl.dataset.dlProject, dl); return; }
+  const headEl = e.target.closest("[data-project]");
+  if (headEl) { mdToggleProject(headEl.dataset.project); return; }
   const btn = e.target.closest("[data-act]"), row = e.target.closest(".md-row");
   if (!row) return;
   const m = MD.models[+row.dataset.i];
@@ -169,6 +222,10 @@ $("#md-list").addEventListener("click", (e) => {
   else if (act === "export") { $("#ex-path").value = m.path; go("export"); exInspect(); }
   else if (act === "rename") mdRename(m);
   else if (act === "delete") mdDelete(m);
+});
+$("#md-list").addEventListener("keydown", (e) => {
+  const headEl = e.target.closest?.("[data-project]");
+  if (headEl && e.target === headEl && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); mdToggleProject(headEl.dataset.project); }
 });
 $("#md-scan").addEventListener("click", mdScan);
 $("#md-path").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); mdScan(); } });

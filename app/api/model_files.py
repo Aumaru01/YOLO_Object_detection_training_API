@@ -4,9 +4,13 @@
 
 from __future__ import annotations
 
+import os
+
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
 from app.api.errors import http_call
@@ -14,7 +18,7 @@ from app.api.job_lookup import job_queue
 from app.inference import loaded_model
 from app.jobs import project_files
 from app.jobs.result_plots import job_model_dir
-from app.model_files import model_file_ops, model_scan, project_folder
+from app.model_files import model_file_ops, model_scan, project_folder, project_package
 from app.schemas.model_files import RenameModelBody
 
 router = APIRouter(prefix="/model-files", tags=["UI: models"])
@@ -79,3 +83,19 @@ def delete_project(
             project_files.delete_project(record)   # folder is gone; removes logs/jobs/{id}/
             jobs.append(record.job_id)
     return {**result, "jobs_removed": jobs}
+
+
+@router.get("/package/check")
+def package_check(root: str = Query(...), project: str = Query(...)):
+    """What the project's download package contains; onnx_exists=false means convert best.pt first."""
+    folder = _call(project_package.package_folder, _call(model_scan.resolve_folder, root), project)
+    return _call(project_package.check, folder)
+
+
+@router.get("/package")
+async def package_download(root: str = Query(...), project: str = Query(...)):
+    """Zip: <project>/metrics results/*.png, <project>/<project>.onnx (best.onnx renamed), class_mapping.txt."""
+    folder = _call(project_package.package_folder, _call(model_scan.resolve_folder, root), project)
+    tmp = await run_in_threadpool(_call, project_package.build_zip, folder)
+    return FileResponse(tmp, media_type="application/zip", filename=f"{folder.name}.zip",
+                        background=BackgroundTask(os.unlink, tmp))
